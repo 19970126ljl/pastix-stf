@@ -33,6 +33,7 @@
 #include "pastix_starpu.h"
 #include "pastix_zstarpu.h"
 #include "codelets.h"
+#include "pastix_starpu_trace.h"
 
 /**
  * @brief Main structure for all tasks of blok_ztrsmsp type
@@ -347,8 +348,9 @@ starpu_task_blok_ztrsmsp( sopalin_data_t   *sopalin_data,
               (long)coef );
 #endif
 
-    pastix_starpu_insert_task(
+    pastix_starpu_insert_task_keyed(
         &cl_blok_ztrsmsp_any,
+        PASTIX_KEY_BLOK_TRSMSP( cblk, blok, coef, sopalin_data->solvmtx ),
         STARPU_CL_ARGS,                 cl_arg,                sizeof( struct cl_blok_ztrsmsp_args_s ),
         STARPU_EXECUTE_WHERE,           execute_where,
 #if defined(PASTIX_STARPU_PROFILING)

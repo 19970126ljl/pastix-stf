@@ -30,6 +30,7 @@
 #include "pastix_starpu.h"
 #include "pastix_zstarpu.h"
 #include "codelets.h"
+#include "pastix_starpu_trace.h"
 
 /**
  * @brief Main structure for all tasks of blok_zpotrfsp type
@@ -268,8 +269,9 @@ starpu_task_blok_zpotrf( sopalin_data_t *sopalin_data,
               (long)(cblk - sopalin_data->solvmtx->cblktab) );
 #endif
 
-    pastix_starpu_insert_task(
+    pastix_starpu_insert_task_keyed(
         &cl_blok_zpotrfsp_cpu,
+        PASTIX_KEY_BLOK_POTRFSP( cblk ),
         STARPU_CL_ARGS,                 cl_arg,                sizeof( struct cl_blok_zpotrfsp_args_s ),
 #if defined(PASTIX_STARPU_PROFILING)
         STARPU_CALLBACK_WITH_ARG_NFREE, blok_zpotrfsp_callback, cl_arg,

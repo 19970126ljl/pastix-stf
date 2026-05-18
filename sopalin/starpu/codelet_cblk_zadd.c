@@ -31,6 +31,7 @@
 #include "pastix_starpu.h"
 #include "pastix_zstarpu.h"
 #include "codelets.h"
+#include "pastix_starpu_trace.h"
 
 /**
  * @brief Main structure for all tasks of cblk_zadd type
@@ -306,8 +307,9 @@ starpu_task_cblk_zadd_recv( sopalin_data_t    *sopalin_data,
     assert( cblk->cblktype & CBLK_RECV );
     assert( !(fcblk->cblktype & (CBLK_RECV|CBLK_FANIN)) );
 
-    pastix_starpu_insert_task(
+    pastix_starpu_insert_task_keyed(
         &cl_cblk_zadd_cpu,
+        PASTIX_KEY_CBLK_ADD( cblk, fcblk, side ),
         STARPU_CL_ARGS,                 cl_arg,                 sizeof( struct cl_cblk_zadd_args_s ),
         STARPU_EXECUTE_ON_NODE,         fcblk->ownerid,
 #if defined(PASTIX_STARPU_PROFILING)

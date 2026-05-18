@@ -30,6 +30,7 @@ set(EXTRA_SOURCES
   starpu_rhs.c
   starpu_profile.c
   pastix_starpu_interface.c
+  pastix_starpu_trace.c
 )
 
 ### Generate the headers in all precisions
@@ -46,7 +47,7 @@ set(starpu_headers
   )
 
 add_custom_target(starpu_headers_tgt
-  DEPENDS ${starpu_headers} pastix_starpu.h )
+  DEPENDS ${starpu_headers} pastix_starpu.h pastix_starpu_trace.h )
 
 ### Generate the pastix_parsec wrappers for all required precisions
 set(SOURCES

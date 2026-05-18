@@ -33,6 +33,7 @@
 #include "pastix_starpu.h"
 #include "pastix_zstarpu.h"
 #include "codelets.h"
+#include "pastix_starpu_trace.h"
 
 /**
  * @brief Main structure for all tasks of blok_zgemmsp type
@@ -400,8 +401,9 @@ starpu_task_blok_zgemmsp( sopalin_data_t   *sopalin_data,
               (long)sideA );
 #endif
 
-    pastix_starpu_insert_task(
+    pastix_starpu_insert_task_keyed(
         &cl_blok_zgemmsp_any,
+        PASTIX_KEY_BLOK_GEMMSP( blokA, blokB, blokC, sopalin_data->solvmtx ),
         STARPU_CL_ARGS,                 cl_arg,                sizeof( struct cl_blok_zgemmsp_args_s ),
         STARPU_EXECUTE_WHERE,           execute_where,
 #if defined(PASTIX_STARPU_PROFILING)

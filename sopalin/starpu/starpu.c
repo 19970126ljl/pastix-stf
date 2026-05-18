@@ -20,6 +20,7 @@
 #endif
 #include <stdio.h>
 #include "pastix_starpu.h"
+#include "pastix_starpu_trace.h"
 
 #if defined(PASTIX_STARPU_HETEROPRIO)
 #include <starpu_heteroprio.h>
@@ -176,6 +177,8 @@ pastix_starpu_init( pastix_data_t *pastix,
 #endif
     rc = starpu_init( conf );
 
+    pastix_starpu_tracing_init();
+
     starpu_malloc_on_node_set_default_flags( STARPU_MAIN_RAM,
                                              STARPU_MALLOC_PINNED
                                              | STARPU_MALLOC_COUNT
@@ -240,6 +243,7 @@ pastix_starpu_finalize( pastix_data_t *pastix )
 #if defined(PASTIX_WITH_CUDA) && !defined(PASTIX_STARPU_SIMULATION)
         starpu_cublas_shutdown();
 #endif
+        pastix_starpu_tracing_finalize();
         starpu_shutdown();
 
         free( pastix->starpu );
