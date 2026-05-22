@@ -1132,7 +1132,7 @@ pastix_cudastf_task_blok_dtrsmsp_device( int              device_id,
                              Cptr,
                              lowrank,
                              stream );
-            session->mark_child_dirty( cblk, coef, group, true );
+            session->mark_child_dirty( cblk, coef, group, false );
         }
     };
 
