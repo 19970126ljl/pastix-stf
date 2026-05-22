@@ -293,35 +293,18 @@ std::string make_symbol( int codelet_id,
            "_" + std::to_string( k2 );
 }
 
-std::size_t cblk_element_count( const SolverCblk *cblk )
-{
-    const SolverBlok *fblok = cblk->fblokptr;
-    const SolverBlok *lblok = cblk[1].fblokptr;
-
-    if ( lblok->coefind == 0 ) {
-        pastix_int_t nbrow = 0;
-        for ( const SolverBlok *blok = fblok; blok < lblok; ++blok ) {
-            nbrow += blok_rownbr( blok );
-        }
-        return static_cast<std::size_t>( nbrow ) *
-               static_cast<std::size_t>( cblk_colnbr( cblk ) );
-    }
-    return static_cast<std::size_t>( lblok->coefind );
-}
-
-void cpu_cblk_dgemmsp( const SolverCblk *cblk,
-                       const SolverBlok *blok,
-                       SolverCblk       *fcblk,
-                       int               sideA,
-                       int               sideB,
-                       int               trans )
+void cpu_cblk_dgemmsp( const SolverCblk  *cblk,
+                       const SolverBlok  *blok,
+                       SolverCblk        *fcblk,
+                       pastix_coefside_t  sideA,
+                       pastix_trans_t     trans,
+                       const double      *A,
+                       const double      *B,
+                       double            *C )
 {
     SolverMatrix *solvmtx = current_session->solvmtx;
-    double *A = static_cast<double *>( cblk_getdata( cblk, static_cast<pastix_coefside_t>( sideA ) ) );
-    double *B = static_cast<double *>( cblk_getdata( cblk, static_cast<pastix_coefside_t>( sideB ) ) );
-    double *C = static_cast<double *>( cblk_getdata( fcblk, static_cast<pastix_coefside_t>( sideA ) ) );
-    cpucblk_dgemmsp( static_cast<pastix_coefside_t>( sideA ),
-                     static_cast<pastix_trans_t>( trans ),
+    cpucblk_dgemmsp( sideA,
+                     trans,
                      cblk,
                      blok,
                      fcblk,
@@ -333,23 +316,23 @@ void cpu_cblk_dgemmsp( const SolverCblk *cblk,
                      &(solvmtx->lowrank) );
 }
 
-void cpu_blok_dgemmsp( SolverCblk       *cblk,
-                       SolverCblk       *fcblk,
-                       const SolverBlok *blokA,
-                       const SolverBlok *blokB,
-                       const SolverBlok *blokC,
-                       int               trans )
+void cpu_blok_dgemmsp( SolverCblk    *cblk,
+                       SolverCblk    *fcblk,
+                       pastix_int_t   blok_mk,
+                       pastix_int_t   blok_nk,
+                       pastix_int_t   blok_mn,
+                       pastix_trans_t trans,
+                       const double  *A,
+                       const double  *B,
+                       double        *C )
 {
     SolverMatrix *solvmtx = current_session->solvmtx;
-    double *A = static_cast<double *>( cblk_getdata( cblk, PastixLCoef ) ) + blokA->coefind;
-    double *B = static_cast<double *>( cblk_getdata( cblk, PastixLCoef ) ) + blokB->coefind;
-    double *C = static_cast<double *>( cblk_getdata( fcblk, PastixLCoef ) ) + blokC->coefind;
-    cpublok_dgemmsp( static_cast<pastix_trans_t>( trans ),
+    cpublok_dgemmsp( trans,
                      cblk,
                      fcblk,
-                     static_cast<pastix_int_t>( blokA - cblk->fblokptr ),
-                     static_cast<pastix_int_t>( blokB - cblk->fblokptr ),
-                     static_cast<pastix_int_t>( blokC - fcblk->fblokptr ),
+                     blok_mk,
+                     blok_nk,
+                     blok_mn,
                      A,
                      B,
                      C,
@@ -357,38 +340,24 @@ void cpu_blok_dgemmsp( SolverCblk       *cblk,
 }
 
 void cpu_blok_dtrsmsp( const SolverCblk *cblk,
-                       const SolverBlok *blok,
-                       int               side,
-                       int               uplo,
-                       int               trans,
-                       int               diag )
+                       pastix_int_t      blok_m,
+                       pastix_side_t     side,
+                       pastix_uplo_t     uplo,
+                       pastix_trans_t    trans,
+                       pastix_diag_t     diag,
+                       const double     *A,
+                       double           *C )
 {
     SolverMatrix *solvmtx = current_session->solvmtx;
-    double *L = static_cast<double *>( cblk_getdata( cblk, PastixLCoef ) );
-    cpublok_dtrsmsp( static_cast<pastix_side_t>( side ),
-                     static_cast<pastix_uplo_t>( uplo ),
-                     static_cast<pastix_trans_t>( trans ),
-                     static_cast<pastix_diag_t>( diag ),
+    cpublok_dtrsmsp( side,
+                     uplo,
+                     trans,
+                     diag,
                      cblk,
-                     static_cast<pastix_int_t>( blok - cblk->fblokptr ),
-                     L + cblk->fblokptr->coefind,
-                     L + blok->coefind,
+                     blok_m,
+                     A,
+                     C,
                      &(solvmtx->lowrank) );
-}
-
-void copy_cblk_device_to_host( const SolverCblk *cblk,
-                               int               side,
-                               const double     *device_base,
-                               cudaStream_t      stream )
-{
-    double *host_base = static_cast<double *>( cblk_getdata( cblk, static_cast<pastix_coefside_t>( side ) ) );
-    std::size_t bytes = cblk_element_count( cblk ) * sizeof(double);
-    cuda_safe_call( cudaMemcpyAsync( host_base,
-                                     device_base,
-                                     bytes,
-                                     cudaMemcpyDeviceToHost,
-                                     stream ) );
-    cuda_safe_call( cudaStreamSynchronize( stream ) );
 }
 } // namespace
 
@@ -472,8 +441,8 @@ pastix_cudastf_task_cblk_dpotrfsp( SolverCblk *cblk )
                      expected,
                      L_data.data_handle() == expected );
         }
-        copy_cblk_device_to_host( cblk, PastixLCoef, L_data.data_handle(), stream );
-        cpucblk_dpotrfsp1d_panel( solvmtx, cblk, cblk_getdata( cblk, PastixLCoef ) );
+        cuda_safe_call( cudaStreamSynchronize( stream ) );
+        cpucblk_dpotrfsp1d_panel( solvmtx, cblk, L_data.data_handle() );
     };
 }
 
@@ -495,9 +464,9 @@ pastix_cudastf_task_diag_dpotrfsp( SolverCblk *cblk )
                                         L.rw() );
     t.set_symbol( std::string( "diag_blok_potrf_" ) + std::to_string( cblk->gcblknum ) );
     t->*[solvmtx = current_session->solvmtx, cblk]( cudaStream_t stream, auto L_data ) {
-        double *host_L = static_cast<double *>( cblk_getdata( cblk, PastixLCoef ) );
-        copy_cblk_device_to_host( cblk, PastixLCoef, L_data.data_handle(), stream );
-        cpucblk_dpotrfsp1d_potrf( solvmtx, cblk, host_L + cblk->fblokptr->coefind );
+        cuda_safe_call( cudaStreamSynchronize( stream ) );
+        double *L = L_data.data_handle();
+        cpucblk_dpotrfsp1d_potrf( solvmtx, cblk, L + cblk->fblokptr->coefind );
     };
 }
 
@@ -637,9 +606,11 @@ pastix_cudastf_replay_task_cblk_dgemmsp( pastix_task_key_t  key,
             t->*[cblk, blok, fcblk,
                  sideA = static_cast<pastix_coefside_t>( sideA ),
                  trans = static_cast<pastix_trans_t>( trans )]( cudaStream_t stream, auto A_data, auto C_data ) {
-                copy_cblk_device_to_host( cblk, sideA, A_data.data_handle(), stream );
-                copy_cblk_device_to_host( fcblk, sideA, C_data.data_handle(), stream );
-                cpu_cblk_dgemmsp( cblk, blok, fcblk, sideA, sideA, trans );
+                cuda_safe_call( cudaStreamSynchronize( stream ) );
+                cpu_cblk_dgemmsp( cblk, blok, fcblk, sideA, trans,
+                                   A_data.data_handle(),
+                                   A_data.data_handle(),
+                                   C_data.data_handle() );
             };
         }
         else {
@@ -652,10 +623,11 @@ pastix_cudastf_replay_task_cblk_dgemmsp( pastix_task_key_t  key,
                  sideA = static_cast<pastix_coefside_t>( sideA ),
                  sideB = static_cast<pastix_coefside_t>( sideB ),
                  trans = static_cast<pastix_trans_t>( trans )]( cudaStream_t stream, auto A_data, auto B_data, auto C_data ) {
-                copy_cblk_device_to_host( cblk, sideA, A_data.data_handle(), stream );
-                copy_cblk_device_to_host( cblk, sideB, B_data.data_handle(), stream );
-                copy_cblk_device_to_host( fcblk, sideA, C_data.data_handle(), stream );
-                cpu_cblk_dgemmsp( cblk, blok, fcblk, sideA, sideB, trans );
+                cuda_safe_call( cudaStreamSynchronize( stream ) );
+                cpu_cblk_dgemmsp( cblk, blok, fcblk, sideA, trans,
+                                   A_data.data_handle(),
+                                   B_data.data_handle(),
+                                   C_data.data_handle() );
             };
         }
         }
@@ -850,9 +822,14 @@ pastix_cudastf_replay_task_blok_dgemmsp( pastix_task_key_t key,
             t->*[cblk, fcblk, blokA, blokB, blokC,
                  childA, childB, childC,
                  trans = static_cast<pastix_trans_t>( trans )]( cudaStream_t stream, auto A_data, auto C_data ) {
-                copy_cblk_device_to_host( cblk, PastixLCoef, A_data.data_handle(), stream );
-                copy_cblk_device_to_host( fcblk, PastixLCoef, C_data.data_handle(), stream );
-                cpu_blok_dgemmsp( cblk, fcblk, cblk->fblokptr + childA.offset, cblk->fblokptr + childB.offset, fcblk->fblokptr + childC.offset, trans );
+                cuda_safe_call( cudaStreamSynchronize( stream ) );
+                pastix_int_t blok_mk = static_cast<pastix_int_t>( ( cblk->fblokptr + childA.offset ) - cblk->fblokptr );
+                pastix_int_t blok_nk = static_cast<pastix_int_t>( ( cblk->fblokptr + childB.offset ) - cblk->fblokptr );
+                pastix_int_t blok_mn = static_cast<pastix_int_t>( ( fcblk->fblokptr + childC.offset ) - fcblk->fblokptr );
+                const double *Aptr = A_data.data_handle() + ( cblk->fblokptr + childA.offset )->coefind;
+                const double *Bptr = A_data.data_handle() + ( cblk->fblokptr + childB.offset )->coefind;
+                double *Cptr = C_data.data_handle() + ( fcblk->fblokptr + childC.offset )->coefind;
+                cpu_blok_dgemmsp( cblk, fcblk, blok_mk, blok_nk, blok_mn, trans, Aptr, Bptr, Cptr );
             };
         }
         else {
@@ -864,10 +841,14 @@ pastix_cudastf_replay_task_blok_dgemmsp( pastix_task_key_t key,
             t->*[cblk, fcblk, blokA, blokB, blokC,
                  childA, childB, childC,
                  trans = static_cast<pastix_trans_t>( trans )]( cudaStream_t stream, auto A_data, auto B_data, auto C_data ) {
-                copy_cblk_device_to_host( cblk, PastixLCoef, A_data.data_handle(), stream );
-                copy_cblk_device_to_host( cblk, PastixLCoef, B_data.data_handle(), stream );
-                copy_cblk_device_to_host( fcblk, PastixLCoef, C_data.data_handle(), stream );
-                cpu_blok_dgemmsp( cblk, fcblk, cblk->fblokptr + childA.offset, cblk->fblokptr + childB.offset, fcblk->fblokptr + childC.offset, trans );
+                cuda_safe_call( cudaStreamSynchronize( stream ) );
+                pastix_int_t blok_mk = static_cast<pastix_int_t>( ( cblk->fblokptr + childA.offset ) - cblk->fblokptr );
+                pastix_int_t blok_nk = static_cast<pastix_int_t>( ( cblk->fblokptr + childB.offset ) - cblk->fblokptr );
+                pastix_int_t blok_mn = static_cast<pastix_int_t>( ( fcblk->fblokptr + childC.offset ) - fcblk->fblokptr );
+                const double *Aptr = A_data.data_handle() + ( cblk->fblokptr + childA.offset )->coefind;
+                const double *Bptr = B_data.data_handle() + ( cblk->fblokptr + childB.offset )->coefind;
+                double *Cptr = C_data.data_handle() + ( fcblk->fblokptr + childC.offset )->coefind;
+                cpu_blok_dgemmsp( cblk, fcblk, blok_mk, blok_nk, blok_mn, trans, Aptr, Bptr, Cptr );
             };
         }
     }
@@ -997,8 +978,11 @@ pastix_cudastf_replay_task_blok_dtrsmsp( pastix_task_key_t key,
              uplo = static_cast<pastix_uplo_t>( uplo ),
              trans = static_cast<pastix_trans_t>( trans ),
              diag = static_cast<pastix_diag_t>( diag )]( cudaStream_t stream, auto L_data ) {
-            copy_cblk_device_to_host( cblk, PastixLCoef, L_data.data_handle(), stream );
-            cpu_blok_dtrsmsp( cblk, blok, side, uplo, trans, diag );
+            cuda_safe_call( cudaStreamSynchronize( stream ) );
+            const double *Aptr = L_data.data_handle() + cblk->fblokptr->coefind;
+            double *Cptr = L_data.data_handle() + blok->coefind;
+            pastix_int_t blok_m = static_cast<pastix_int_t>( blok - cblk->fblokptr );
+            cpu_blok_dtrsmsp( cblk, blok_m, side, uplo, trans, diag, Aptr, Cptr );
         };
     }
     else {
