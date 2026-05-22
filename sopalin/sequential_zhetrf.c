@@ -363,7 +363,7 @@ dynamic_zhetrf( pastix_data_t  *pastix_data,
 /*
  * Need to uncomment
  */
-static void (*zhetrf_table[5])(pastix_data_t *, sopalin_data_t *) = {
+static void (*zhetrf_table[6])(pastix_data_t *, sopalin_data_t *) = {
     sequential_zhetrf,
     static_zhetrf,
 /* #if defined(PASTIX_WITH_PARSEC) */
@@ -376,7 +376,8 @@ static void (*zhetrf_table[5])(pastix_data_t *, sopalin_data_t *) = {
 #else
     NULL,
 #endif
-    dynamic_zhetrf
+    dynamic_zhetrf,
+    NULL
 };
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

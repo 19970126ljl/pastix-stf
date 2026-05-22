@@ -533,7 +533,7 @@ runtime_ztrsm( pastix_data_t      *pastix_data,
 #endif
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
-static void (*ztrsm_table[5])(pastix_data_t *, const args_solve_t *,
+static void (*ztrsm_table[6])(pastix_data_t *, const args_solve_t *,
                               sopalin_data_t *, pastix_rhs_t) =
 {
     sequential_ztrsm,
@@ -548,7 +548,8 @@ static void (*ztrsm_table[5])(pastix_data_t *, const args_solve_t *,
 #else
     NULL,
 #endif
-    dynamic_ztrsm
+    dynamic_ztrsm,
+    NULL
 };
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

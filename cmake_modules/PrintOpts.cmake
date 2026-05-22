@@ -69,6 +69,7 @@ if(PASTIX_WITH_PARSEC AND PASTIX_DEBUG_PARSEC)
 endif()
 set(dep_message "${dep_message}"
 "       STARPU ..............: ${PASTIX_WITH_STARPU}\n"
+"       CUDASTF .............: ${PASTIX_WITH_CUDASTF}\n"
 "\n"
 "       Kernels specific\n"
 "       CBLAS ...............: ${CBLAS_FOUND}\n"

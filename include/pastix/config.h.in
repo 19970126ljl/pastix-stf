@@ -110,6 +110,7 @@
 /* Scheduling options */
 #cmakedefine PASTIX_WITH_PARSEC
 #cmakedefine PASTIX_WITH_STARPU
+#cmakedefine PASTIX_WITH_CUDASTF
 #cmakedefine PASTIX_STARPU_PROFILING
 #cmakedefine PASTIX_STARPU_PROFILING_LOG
 #cmakedefine PASTIX_STARPU_COST_PER_ARCH

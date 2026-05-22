@@ -254,6 +254,34 @@ pastix_subtask_bcsc2ctab( pastix_data_t *pastix_data )
 
     bcsc = pastix_data->bcsc;
 
+    if ( pastix_data->iparm[IPARM_SCHEDULER] == PastixSchedCUDASTF ) {
+#if !defined(PASTIX_WITH_CUDASTF)
+        pastix_print_error( "pastix_subtask_bcsc2ctab: CUDASTF scheduler requested but PaStiX was built without PASTIX_WITH_CUDASTF" );
+        return PASTIX_ERR_BADPARAMETER;
+#else
+        if ( pastix_data->inter_node_procnbr > 1 ) {
+            pastix_print_error( "pastix_subtask_bcsc2ctab: CUDASTF MVP supports only non-MPI runs" );
+            return PASTIX_ERR_BADPARAMETER;
+        }
+        if ( pastix_data->iparm[IPARM_FACTORIZATION] != PastixFactPOTRF ) {
+            pastix_print_error( "pastix_subtask_bcsc2ctab: CUDASTF MVP supports only POTRF" );
+            return PASTIX_ERR_BADPARAMETER;
+        }
+        if ( bcsc->flttype != PastixDouble ) {
+            pastix_print_error( "pastix_subtask_bcsc2ctab: CUDASTF MVP supports only double precision" );
+            return PASTIX_ERR_BADPARAMETER;
+        }
+        if ( pastix_data->iparm[IPARM_COMPRESS_WHEN] != PastixCompressNever ) {
+            pastix_print_error( "pastix_subtask_bcsc2ctab: CUDASTF MVP does not support compression" );
+            return PASTIX_ERR_BADPARAMETER;
+        }
+        if ( pastix_data->iparm[IPARM_GPU_NBR] <= 0 ) {
+            pastix_print_error( "pastix_subtask_bcsc2ctab: CUDASTF scheduler requires IPARM_GPU_NBR > 0" );
+            return PASTIX_ERR_BADPARAMETER;
+        }
+#endif
+    }
+
     /* Make sure that mixed-precision isn't called in single precision */
     {
         int isDouble = (bcsc->flttype == PastixComplex64) || (bcsc->flttype == PastixDouble);

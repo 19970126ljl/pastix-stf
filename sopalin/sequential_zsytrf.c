@@ -360,7 +360,7 @@ dynamic_zsytrf( pastix_data_t  *pastix_data,
 }
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
-static void (*zsytrf_table[5])(pastix_data_t *, sopalin_data_t *) = {
+static void (*zsytrf_table[6])(pastix_data_t *, sopalin_data_t *) = {
     sequential_zsytrf,
     static_zsytrf,
 /* #if defined(PASTIX_WITH_PARSEC) */
@@ -373,7 +373,8 @@ static void (*zsytrf_table[5])(pastix_data_t *, sopalin_data_t *) = {
 #else
     NULL,
 #endif
-    dynamic_zsytrf
+    dynamic_zsytrf,
+    NULL
 };
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

@@ -460,6 +460,11 @@ scheduler = {
             "name": "PastixSchedDynamic",
             "value": 4,
             "brief": "Shared memory with dynamic scheduler"
+        },
+        {
+            "name": "PastixSchedCUDASTF",
+            "value": 5,
+            "brief": "CUDASTF scheduler"
         }
     ]
 }

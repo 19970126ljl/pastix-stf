@@ -276,7 +276,7 @@ dynamic_zdiag( pastix_data_t  *pastix_data,
 }
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
-static void (*zdiag_table[5])(pastix_data_t *, sopalin_data_t *, pastix_rhs_t) = {
+static void (*zdiag_table[6])(pastix_data_t *, sopalin_data_t *, pastix_rhs_t) = {
     sequential_zdiag,
     static_zdiag,
 #if defined(PASTIX_WITH_PARSEC)
@@ -289,7 +289,8 @@ static void (*zdiag_table[5])(pastix_data_t *, sopalin_data_t *, pastix_rhs_t) =
 #else
     NULL,
 #endif
-    dynamic_zdiag
+    dynamic_zdiag,
+    NULL
 };
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

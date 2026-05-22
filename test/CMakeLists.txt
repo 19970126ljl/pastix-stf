@@ -94,6 +94,27 @@ foreach (_file ${TESTS})
     pastix bcsc_test )
 endforeach()
 
+if(PASTIX_WITH_CUDASTF)
+  foreach(_cudastf_validator cudastf_operator_validate cudastf_minidag_validate cudastf_1d_chain_validate)
+    add_executable(${_cudastf_validator} ${_cudastf_validator}.c)
+    set_property(TARGET ${_cudastf_validator} PROPERTY LINKER_LANGUAGE CXX)
+    target_include_directories( ${_cudastf_validator} PRIVATE
+      $<BUILD_INTERFACE:${PASTIX_SOURCE_DIR}>
+      $<BUILD_INTERFACE:${PASTIX_BINARY_DIR}>
+      $<BUILD_INTERFACE:${PASTIX_SOURCE_DIR}/common>
+      $<BUILD_INTERFACE:${PASTIX_SOURCE_DIR}/sopalin> )
+    target_link_libraries(${_cudastf_validator} PRIVATE
+      pastix
+      pastix_kernels
+      pastix_cudastf
+      SPM::spm )
+    add_dependencies(${_cudastf_validator}
+      kernels_headers_tgt
+      sopalin_headers
+      cudastf_headers_tgt)
+  endforeach()
+endif()
+
 ## CTest execution
 set( BCSC_TESTS )
 

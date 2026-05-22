@@ -8,7 +8,7 @@
  * ${PASTIX_HOME}/tools/gen_param/pastix_[iparm/dparm/enums].py and run
  * ${PASTIX_HOME}/tools/gen_param/gen_parm_files.py ${PASTIX_HOME}.
  *
- * @copyright 2004-2024 Bordeaux INP, CNRS (LaBRI UMR 5800), Inria,
+ * @copyright 2004-2026 Bordeaux INP, CNRS (LaBRI UMR 5800), Inria,
  *                      Univ. Bordeaux. All rights reserved.
  *
  * @version 6.4.0
@@ -18,7 +18,7 @@
  * @author Esragul Korkmaz
  * @author Gregoire Pichon
  * @author Tony Delarue
- * @date 2024-07-05
+ * @date 2026-05-20
  *
  * @addtogroup pastix_api
  * @{
@@ -335,7 +335,8 @@ typedef enum pastix_scheduler_e {
     PastixSchedStatic     = 1, /**< Shared memory with static scheduler  */
     PastixSchedParsec     = 2, /**< PaRSEC scheduler                     */
     PastixSchedStarPU     = 3, /**< StarPU scheduler                     */
-    PastixSchedDynamic    = 4  /**< Shared memory with dynamic scheduler */
+    PastixSchedDynamic    = 4, /**< Shared memory with dynamic scheduler */
+    PastixSchedCUDASTF    = 5  /**< CUDASTF scheduler                    */
 } pastix_scheduler_t;
 
 /**

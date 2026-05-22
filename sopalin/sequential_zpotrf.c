@@ -33,6 +33,10 @@
 #include "starpu/pastix_zstarpu.h"
 #endif
 
+#if defined(PASTIX_WITH_CUDASTF) && defined(PRECISION_d)
+#include "cudastf/pastix_dcudastf.h"
+#endif
+
 /**
  *******************************************************************************
  *
@@ -325,7 +329,7 @@ dynamic_zpotrf( pastix_data_t  *pastix_data,
 }
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
-static void (*zpotrf_table[5])(pastix_data_t *, sopalin_data_t *) = {
+static void (*zpotrf_table[6])(pastix_data_t *, sopalin_data_t *) = {
     sequential_zpotrf,
     static_zpotrf,
 #if defined(PASTIX_WITH_PARSEC)
@@ -338,7 +342,12 @@ static void (*zpotrf_table[5])(pastix_data_t *, sopalin_data_t *) = {
 #else
     NULL,
 #endif
-    dynamic_zpotrf
+    dynamic_zpotrf,
+#if defined(PASTIX_WITH_CUDASTF) && defined(PRECISION_d)
+    cudastf_dpotrf
+#else
+    NULL
+#endif
 };
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

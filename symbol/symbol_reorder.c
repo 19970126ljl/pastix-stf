@@ -419,11 +419,12 @@ thread_reorder( pastix_data_t *pastix_data,
 }
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
-static void (*reorder_table[5])(pastix_data_t *, pastix_int_t , pastix_int_t *) = {
+static void (*reorder_table[6])(pastix_data_t *, pastix_int_t , pastix_int_t *) = {
     sequential_reorder,
     thread_reorder,
     NULL,
     NULL,
+    thread_reorder,
     thread_reorder
 };
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
@@ -463,7 +464,13 @@ symbol_reorder( pastix_data_t *pastix_data,
                 pastix_int_t  *levels )
 {
     int sched = pastix_data->iparm[IPARM_SCHEDULER];
-    void (*reorder)(pastix_data_t *, pastix_int_t , pastix_int_t * ) = reorder_table[ sched ];
+    void (*reorder)(pastix_data_t *, pastix_int_t , pastix_int_t * ) = NULL;
+
+    if ( ( sched >= 0 ) &&
+         ( (size_t)sched < ( sizeof( reorder_table ) / sizeof( reorder_table[0] ) ) ) )
+    {
+        reorder = reorder_table[ sched ];
+    }
 
     if (reorder == NULL) {
         reorder = thread_reorder;

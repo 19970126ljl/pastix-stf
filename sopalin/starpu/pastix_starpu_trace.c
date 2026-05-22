@@ -444,13 +444,15 @@ int
 pastix_starpu_submit_built_task( struct starpu_task *task,
                                  pastix_task_key_t   key )
 {
+    int replay_wid;
+
     if ( !task ) return -1;
 
     if ( G.replay_active ) {
-        int wid = pastix_replay_lookup_worker( key );
-        if ( wid >= 0 ) {
+        replay_wid = pastix_replay_lookup_worker( key );
+        if ( replay_wid >= 0 ) {
             task->execute_on_a_specific_worker = 1;
-            task->workerid                     = (unsigned)wid;
+            task->workerid                     = (unsigned)replay_wid;
         }
     }
 

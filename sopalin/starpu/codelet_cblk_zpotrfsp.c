@@ -289,6 +289,7 @@ starpu_task_cblk_zpotrfsp( sopalin_data_t *sopalin_data,
         STARPU_PRIORITY,                prio,
 #endif
         0);
+
     (void)prio;
 }
 

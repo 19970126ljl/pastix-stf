@@ -164,6 +164,12 @@ cmake_dependent_option(PASTIX_STARPU_STATS
 option(PASTIX_WITH_PARSEC
   "Build PaStiX with PaRSEC runtime support" OFF)
 
+cmake_dependent_option(PASTIX_WITH_CUDASTF
+  "Build PaStiX with CUDASTF runtime support" OFF
+  "PASTIX_WITH_CUDA" OFF)
+
+set(PASTIX_CUDASTF_CCCL_ROOT "" CACHE PATH "CCCL source tree for CUDASTF headers")
+
 # Internal options
 option(PASTIX_GENERATE_MODEL
   "Enable performances profiling for model generation" OFF)
@@ -393,6 +399,15 @@ if (PASTIX_WITH_PARSEC)
 
 endif (PASTIX_WITH_PARSEC)
 
+if (PASTIX_WITH_CUDASTF)
+  if (NOT PASTIX_CUDASTF_CCCL_ROOT)
+    message(FATAL_ERROR "PASTIX_WITH_CUDASTF requires PASTIX_CUDASTF_CCCL_ROOT")
+  endif()
+  if (NOT EXISTS "${PASTIX_CUDASTF_CCCL_ROOT}/cudax/include/cuda/experimental/stf.cuh")
+    message(FATAL_ERROR "PASTIX_CUDASTF_CCCL_ROOT must point to a CCCL tree with cudax/include/cuda/experimental/stf.cuh")
+  endif()
+endif()
+
 ### Add trace generation
 if(PASTIX_WITH_EZTRACE)
   if(PASTIX_WITH_MPI)
@@ -561,6 +576,10 @@ endif()
 
 if (PASTIX_WITH_STARPU)
     add_subdirectory(sopalin/starpu)
+endif()
+
+if (PASTIX_WITH_CUDASTF)
+    add_subdirectory(sopalin/cudastf)
 endif()
 
 include(RulesPrecisions)
@@ -899,6 +918,20 @@ if(PASTIX_WITH_STARPU)
     )
 endif()
 
+if(PASTIX_WITH_CUDASTF)
+  target_include_directories(pastix PRIVATE
+    $<BUILD_INTERFACE:${PASTIX_SOURCE_DIR}/sopalin>
+    )
+
+  target_link_libraries(pastix PRIVATE
+    pastix_cudastf
+    )
+
+  add_dependencies(pastix
+    cudastf_headers_tgt
+    )
+endif()
+
 if (PASTIX_BLEND_GENTRACE)
   target_link_libraries(pastix PRIVATE
     MORSE::GTG
@@ -982,6 +1015,11 @@ if(PASTIX_WITH_PARSEC)
   else()
     list(APPEND PASTIX_PKGCONFIG_LIBS_PRIVATE ${PARSEC_LIBRARIES_DEP})
   endif()
+endif()
+
+# CUDASTF
+if(PASTIX_WITH_CUDASTF)
+  list(APPEND PASTIX_PKGCONFIG_LIBS pastix_cudastf)
 endif()
 
 if(PASTIX_WITH_CUDA)

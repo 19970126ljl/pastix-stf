@@ -32,61 +32,12 @@
 #ifndef _pastix_starpu_trace_h_
 #define _pastix_starpu_trace_h_
 
-#include <stdint.h>
+#include "sopalin/pastix_task_trace_key.h"
 #include <starpu.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/**
- * @brief Identifier for each pastix sopalin codelet (precision-agnostic).
- * Order must match pastix_starpu_codelet_names[] in pastix_starpu_trace.c.
- */
-typedef enum {
-    PASTIX_CL_CBLK_GEMMSP = 0,
-    PASTIX_CL_BLOK_GEMMSP,
-    PASTIX_CL_BLOK_TRSMSP,
-    PASTIX_CL_CBLK_POTRFSP,
-    PASTIX_CL_BLOK_POTRFSP,
-    PASTIX_CL_CBLK_GETRFSP,
-    PASTIX_CL_BLOK_GETRFSP,
-    PASTIX_CL_CBLK_SYTRFSP,
-    PASTIX_CL_BLOK_SYTRFSP,
-    PASTIX_CL_CBLK_HETRFSP,
-    PASTIX_CL_BLOK_HETRFSP,
-    PASTIX_CL_CBLK_PXTRFSP,
-    PASTIX_CL_BLOK_PXTRFSP,
-    PASTIX_CL_CBLK_ADD,
-    PASTIX_CL_BLOK_ADD,
-    PASTIX_CL_BLOK_SCALO,
-    PASTIX_CL_COUNT
-} pastix_codelet_id_t;
-
-/**
- * @brief Stable identifier for a submitted task.
- *
- * (codelet_id, k0, k1, k2) must be unique across the full factorization.
- * -1 in any k slot marks "not applicable" for that codelet.
- *
- * Per-codelet layout (used by PASTIX_KEY_* constructors):
- *
- *   cblk_gemmsp:    k0 = cblk.gcblknum,  k1 = blok-idx,        k2 = fcblk.gcblknum
- *   blok_gemmsp:    k0 = blokA-idx,      k1 = blokB-idx,       k2 = blokC-idx
- *   blok_trsmsp:    k0 = cblk.gcblknum,  k1 = blok-idx,        k2 = coef (0/1)
- *   cblk_*trfsp:    k0 = cblk.gcblknum,  k1 = -1,              k2 = -1
- *   blok_*trfsp:    k0 = cblk.gcblknum,  k1 = -1,              k2 = -1
- *                   (panel-diagonal block, unique by cblk alone)
- *   cblk_add:       k0 = cblk.gcblknum,  k1 = fcblk.gcblknum,  k2 = side
- *   blok_add:       k0 = blok-idx,       k1 = fblok-idx,       k2 = side
- *   blok_scalo:     k0 = cblk.gcblknum,  k1 = blok-idx,        k2 = -1
- */
-typedef struct {
-    int     codelet_id;
-    int64_t k0;
-    int64_t k1;
-    int64_t k2;
-} pastix_task_key_t;
 
 /* ------------------------------------------------------------------------- */
 /* Public API.                                                                */
@@ -155,79 +106,6 @@ int pastix_starpu_submit_built_task( struct starpu_task *task,
             pastix_trace_alloc_record(_key_),                               \
             ##__VA_ARGS__),                                                 \
         (_key_) )
-
-/* ------------------------------------------------------------------------- */
-/* Per-codelet key constructors.                                              */
-/* Macro names intentionally omit the precision letter so they survive       */
-/* pastix's precision generator unchanged.                                   */
-/* ------------------------------------------------------------------------- */
-
-#define PASTIX_KEY_CBLK_GEMMSP( _cblk_, _blok_, _fcblk_, _solvmtx_ )        \
-    ((pastix_task_key_t){                                                   \
-        .codelet_id = PASTIX_CL_CBLK_GEMMSP,                                \
-        .k0 = (int64_t)(_cblk_)->gcblknum,                                  \
-        .k1 = (int64_t)((_blok_) - (_solvmtx_)->bloktab),                   \
-        .k2 = (int64_t)(_fcblk_)->gcblknum,                                 \
-    })
-
-#define PASTIX_KEY_BLOK_GEMMSP( _blokA_, _blokB_, _blokC_, _solvmtx_ )      \
-    ((pastix_task_key_t){                                                   \
-        .codelet_id = PASTIX_CL_BLOK_GEMMSP,                                \
-        .k0 = (int64_t)((_blokA_) - (_solvmtx_)->bloktab),                  \
-        .k1 = (int64_t)((_blokB_) - (_solvmtx_)->bloktab),                  \
-        .k2 = (int64_t)((_blokC_) - (_solvmtx_)->bloktab),                  \
-    })
-
-#define PASTIX_KEY_BLOK_TRSMSP( _cblk_, _blok_, _coef_, _solvmtx_ )         \
-    ((pastix_task_key_t){                                                   \
-        .codelet_id = PASTIX_CL_BLOK_TRSMSP,                                \
-        .k0 = (int64_t)(_cblk_)->gcblknum,                                  \
-        .k1 = (int64_t)((_blok_) - (_solvmtx_)->bloktab),                   \
-        .k2 = (int64_t)(_coef_),                                            \
-    })
-
-#define PASTIX_KEY_PANEL( _id_, _cblk_ )                                    \
-    ((pastix_task_key_t){                                                   \
-        .codelet_id = (_id_),                                               \
-        .k0 = (int64_t)(_cblk_)->gcblknum,                                  \
-        .k1 = -1,                                                           \
-        .k2 = -1,                                                           \
-    })
-
-#define PASTIX_KEY_CBLK_POTRFSP( _cblk_ ) PASTIX_KEY_PANEL( PASTIX_CL_CBLK_POTRFSP, (_cblk_) )
-#define PASTIX_KEY_BLOK_POTRFSP( _cblk_ ) PASTIX_KEY_PANEL( PASTIX_CL_BLOK_POTRFSP, (_cblk_) )
-#define PASTIX_KEY_CBLK_GETRFSP( _cblk_ ) PASTIX_KEY_PANEL( PASTIX_CL_CBLK_GETRFSP, (_cblk_) )
-#define PASTIX_KEY_BLOK_GETRFSP( _cblk_ ) PASTIX_KEY_PANEL( PASTIX_CL_BLOK_GETRFSP, (_cblk_) )
-#define PASTIX_KEY_CBLK_SYTRFSP( _cblk_ ) PASTIX_KEY_PANEL( PASTIX_CL_CBLK_SYTRFSP, (_cblk_) )
-#define PASTIX_KEY_BLOK_SYTRFSP( _cblk_ ) PASTIX_KEY_PANEL( PASTIX_CL_BLOK_SYTRFSP, (_cblk_) )
-#define PASTIX_KEY_CBLK_HETRFSP( _cblk_ ) PASTIX_KEY_PANEL( PASTIX_CL_CBLK_HETRFSP, (_cblk_) )
-#define PASTIX_KEY_BLOK_HETRFSP( _cblk_ ) PASTIX_KEY_PANEL( PASTIX_CL_BLOK_HETRFSP, (_cblk_) )
-#define PASTIX_KEY_CBLK_PXTRFSP( _cblk_ ) PASTIX_KEY_PANEL( PASTIX_CL_CBLK_PXTRFSP, (_cblk_) )
-#define PASTIX_KEY_BLOK_PXTRFSP( _cblk_ ) PASTIX_KEY_PANEL( PASTIX_CL_BLOK_PXTRFSP, (_cblk_) )
-
-#define PASTIX_KEY_CBLK_ADD( _cblk_, _fcblk_, _side_ )                      \
-    ((pastix_task_key_t){                                                   \
-        .codelet_id = PASTIX_CL_CBLK_ADD,                                   \
-        .k0 = (int64_t)(_cblk_)->gcblknum,                                  \
-        .k1 = (int64_t)(_fcblk_)->gcblknum,                                 \
-        .k2 = (int64_t)(_side_),                                            \
-    })
-
-#define PASTIX_KEY_BLOK_ADD( _blok_, _fblok_, _side_, _solvmtx_ )           \
-    ((pastix_task_key_t){                                                   \
-        .codelet_id = PASTIX_CL_BLOK_ADD,                                   \
-        .k0 = (int64_t)((_blok_)  - (_solvmtx_)->bloktab),                  \
-        .k1 = (int64_t)((_fblok_) - (_solvmtx_)->bloktab),                  \
-        .k2 = (int64_t)(_side_),                                            \
-    })
-
-#define PASTIX_KEY_BLOK_SCALO( _cblk_, _blok_, _solvmtx_ )                  \
-    ((pastix_task_key_t){                                                   \
-        .codelet_id = PASTIX_CL_BLOK_SCALO,                                 \
-        .k0 = (int64_t)(_cblk_)->gcblknum,                                  \
-        .k1 = (int64_t)((_blok_) - (_solvmtx_)->bloktab),                   \
-        .k2 = -1,                                                           \
-    })
 
 #ifdef __cplusplus
 }

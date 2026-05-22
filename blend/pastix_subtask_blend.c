@@ -624,6 +624,15 @@ pastix_subtask_blend( pastix_data_t *pastix_data )
         }
     }
 
+    fprintf( stderr,
+             "pastix_analyze[%s]: cblknbr=%ld bloknbr=%ld cblkmin2d=%ld cblkmax1d=%ld brownum=%ld\n",
+             pastix_scheduler_getstr( pastix_data->iparm[IPARM_SCHEDULER] ),
+             (long)pastix_data->solvmatr->cblknbr,
+             (long)pastix_data->solvmatr->bloknbr,
+             (long)pastix_data->solvmatr->cblkmin2d,
+             (long)pastix_data->solvmatr->cblkmax1d,
+             (long)pastix_data->solvmatr->brownbr );
+
     /* Invalidate following steps, and add analyze step to the ones performed */
     pastix_data->steps &= ~( STEP_CSC2BCSC  |
                              STEP_BCSC2CTAB |
