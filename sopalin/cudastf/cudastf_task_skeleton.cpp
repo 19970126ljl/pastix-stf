@@ -34,7 +34,6 @@ typedef struct isched_s isched_t;
 #include <string>
 #include <unordered_map>
 #include <utility>
-#include <vector>
 
 extern "C" int cpucblk_dpotrfsp1d_potrf( SolverMatrix *solvmtx,
                                            SolverCblk   *cblk,
@@ -140,7 +139,6 @@ struct cblk_partition_child {
 
 struct cblk_child_state {
     cblk_data_handle handle;
-    std::vector<double> storage;
     int offset;
     int nbblok;
     std::size_t element_count;
@@ -151,12 +149,10 @@ struct cblk_child_state {
     int preferred_device;
 
     cblk_child_state( cblk_data_handle&& handle_,
-                      std::vector<double>&& storage_,
                       int offset_,
                       int nbblok_,
                       std::size_t element_count_ )
         : handle( std::move( handle_ ) )
-        , storage( std::move( storage_ ) )
         , offset( offset_ )
         , nbblok( nbblok_ )
         , element_count( element_count_ )
@@ -267,15 +263,13 @@ struct replay_task_session {
         }
 
         std::size_t element_count = child_element_count( cblk, child.offset, child.nbblok );
-        std::vector<double> storage( element_count );
-        auto handle = ctx.logical_data( make_slice( storage.data(), storage.size() ), data_place::host() );
+        auto handle = ctx.logical_data( shape_of<slice<double>>( element_count ) );
         handle.set_symbol( std::string( "child_" ) + std::to_string( cblk->gcblknum ) +
                            "_" + ( side == PastixUCoef ? "u" : "l" ) +
                            "_" + std::to_string( child.offset ) +
                            "_" + std::to_string( child.nbblok ) );
         auto inserted = child_handles.emplace( key,
                                                cblk_child_state( std::move( handle ),
-                                                                 std::move( storage ),
                                                                  child.offset,
                                                                  child.nbblok,
                                                                  element_count ) );
