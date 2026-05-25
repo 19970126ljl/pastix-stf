@@ -463,6 +463,9 @@ pastix_factor_snapshot_run( const char   *spec,
     iparm[IPARM_MIN_BLOCKSIZE] = nb;
     iparm[IPARM_COMPRESS_WHEN] = PastixCompressNever;
     iparm[IPARM_VERBOSE]       = PastixVerboseNot;
+    if ( scheduler == PastixSchedCUDASTF ) {
+        iparm[IPARM_GLOBAL_ALLOCATION] = 1;
+    }
 
     spmInit( &spm );
     pastixInit( &pastix_data, MPI_COMM_WORLD, iparm, dparm );
