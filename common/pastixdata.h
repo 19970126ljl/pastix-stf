@@ -86,6 +86,7 @@ struct pastix_data_s {
     isched_t        *isched;             /**< Internal scheduler structure that is always available               */
     void            *parsec;             /**< PaRSEC context if available                                         */
     void            *starpu;             /**< StarPU context if available                                         */
+    void            *cudastf;            /**< CUDASTF runtime context if available                                */
 
     const spmatrix_t *csc;               /**< Pointer to the user csc structure used as input                     */
 

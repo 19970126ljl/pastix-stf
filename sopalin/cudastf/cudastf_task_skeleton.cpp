@@ -20,6 +20,20 @@ typedef struct symbol_matrix_s symbol_matrix_t;
 struct isched_s;
 typedef struct isched_s isched_t;
 #include "blend/solver.h"
+
+/* Pull in the full pastix_data_t definition so we can attach the persistent */
+/* CUDASTF runtime on pastix_data->cudastf. isched_barrier.h has an unpaired */
+/* END_C_DECLS in its always-taken branch that triggers a stray '}' in C++   */
+/* once spm/config.h's C++ BEGIN_C_DECLS / END_C_DECLS macros are active. We */
+/* neutralize both macros for the duration of this include — pastixdata.h's */
+/* transitive headers only declare types, no function symbols whose linkage  */
+/* this TU would need to match.                                              */
+#undef BEGIN_C_DECLS
+#undef END_C_DECLS
+#define BEGIN_C_DECLS
+#define END_C_DECLS
+#include "common/pastixdata.h"
+
 #include "cudastf/pastix_cudastf_internal.h"
 
 #include <cuda/experimental/stf.cuh>
@@ -165,14 +179,18 @@ struct cblk_child_state {
     }
 };
 
-struct replay_task_session {
+struct pastix_cudastf_runtime {
     context ctx;
+};
+
+struct replay_task_session {
+    context      &ctx;
     SolverMatrix *solvmtx;
     std::unordered_map<cblk_data_key, cblk_data_handle, cblk_data_key_hash> parent_handles;
     std::unordered_map<cblk_data_key, cblk_child_state, cblk_data_key_hash> child_handles;
 
-    explicit replay_task_session( SolverMatrix *solvmtx_ )
-        : ctx()
+    replay_task_session( context &ctx_, SolverMatrix *solvmtx_ )
+        : ctx( ctx_ )
         , solvmtx( solvmtx_ )
     {
     }
@@ -519,10 +537,25 @@ pastix_cudastf_task_skeleton_begin_device( pastix_data_t *pastix_data,
                                            SolverMatrix  *solvmtx,
                                            int            device_id )
 {
-    (void)pastix_data;
     (void)device_id;
 
-    current_session = std::make_unique<replay_task_session>( solvmtx );
+    /* The persistent CUDASTF runtime is normally created up front by      */
+    /* pastixInitWithAffinity (common/api.c) when IPARM_SCHEDULER ==        */
+    /* PastixSchedCUDASTF. Tests that bypass that path (e.g. the cudastf    */
+    /* operator/dag validators, which use PastixSchedSequential and call    */
+    /* this entry point directly) need a lazy bring-up here. Either way    */
+    /* the ctx is torn down by pastix_cudastf_finalize on pastixFinalize. */
+    if ( pastix_data == nullptr ) {
+        current_session.reset();
+        return;
+    }
+    if ( pastix_data->cudastf == nullptr ) {
+        /* Lazy bring-up; equivalent to pastix_cudastf_init (defined below). */
+        pastix_data->cudastf = new pastix_cudastf_runtime();
+    }
+
+    auto *rt = static_cast<pastix_cudastf_runtime *>( pastix_data->cudastf );
+    current_session = std::make_unique<replay_task_session>( rt->ctx, solvmtx );
 }
 
 extern "C" void
@@ -1227,7 +1260,9 @@ pastix_cudastf_task_skeleton_end( void )
         return;
     }
     current_session->flush_dirty_children_to_parent();
-    current_session->ctx.finalize();
+    /* Sync this numfact's submitted work without tearing down the ctx.       */
+    /* ctx.finalize() is reserved for pastix_cudastf_finalize.                 */
+    cuda_safe_call( cudaStreamSynchronize( current_session->ctx.fence() ) );
     current_session.reset();
 }
 
@@ -1235,4 +1270,45 @@ extern "C" void
 pastix_cudastf_replay_task_skeleton_end( void )
 {
     pastix_cudastf_task_skeleton_end();
+}
+
+extern "C" void
+pastix_cudastf_init( pastix_data_t *pastix )
+{
+    if ( pastix == nullptr ) {
+        return;
+    }
+    if ( pastix->cudastf != nullptr ) {
+        return;
+    }
+    pastix->cudastf = new pastix_cudastf_runtime();
+}
+
+extern "C" void
+pastix_cudastf_finalize( pastix_data_t *pastix )
+{
+    if ( pastix == nullptr || pastix->cudastf == nullptr ) {
+        return;
+    }
+    auto *rt = static_cast<pastix_cudastf_runtime *>( pastix->cudastf );
+
+    /* Defensive: if a numfact session was still alive (shouldn't be), drop  */
+    /* its references to the ctx before we tear the ctx down.                 */
+    current_session.reset();
+
+    rt->ctx.finalize();
+
+    /* The cublas_handles cache holds streams owned by rt->ctx. Destroy the   */
+    /* cublas handles together with the ctx, otherwise they would dangle if a */
+    /* new pastix_data_t is initialized in the same process.                  */
+    {
+        std::lock_guard<std::mutex> lock( cublas_handles_mutex );
+        for ( auto &kv : cublas_handles ) {
+            cublasDestroy( kv.second );
+        }
+        cublas_handles.clear();
+    }
+
+    delete rt;
+    pastix->cudastf = nullptr;
 }

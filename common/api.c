@@ -42,6 +42,9 @@
 #if defined(PASTIX_WITH_STARPU)
 #include "sopalin/starpu/pastix_starpu.h"
 #endif
+#if defined(PASTIX_WITH_CUDASTF)
+#include "sopalin/cudastf/pastix_cudastf.h"
+#endif
 #if defined(HAVE_BLAS_SET_NUM_THREADS)
 #if defined(HAVE_BLI_THREAD_SET_NUM_THREADS)
 #include <blis.h>
@@ -793,6 +796,9 @@ pastixInitWithAffinity( pastix_data_t **pastix_data,
 #if defined(PASTIX_WITH_STARPU)
     pastix->starpu = NULL;
 #endif
+#if defined(PASTIX_WITH_CUDASTF)
+    pastix->cudastf = NULL;
+#endif
 
     apiInitMPI( pastix, pastix_comm, iparm[IPARM_AUTOSPLIT_COMM] );
 
@@ -841,6 +847,18 @@ pastixInitWithAffinity( pastix_data_t **pastix_data,
         pastix_starpu_init( pastix, &argc, NULL, bindtab );
     }
 #endif /* defined(PASTIX_WITH_STARPU) */
+
+    /*
+     * Start CUDASTF runtime if compiled with it and scheduler set to CUDASTF.
+     * The persistent ctx lives in pastix->cudastf for the rest of the
+     * pastix_data lifetime; pastix_cudastf_finalize tears it down.
+     */
+#if defined(PASTIX_WITH_CUDASTF)
+    if ( (pastix->cudastf == NULL) &&
+         (iparm[IPARM_SCHEDULER] == PastixSchedCUDASTF) ) {
+        pastix_cudastf_init( pastix );
+    }
+#endif /* defined(PASTIX_WITH_CUDASTF) */
 
     pastix->graph      = NULL;
     pastix->schur_n    = 0;
@@ -995,6 +1013,11 @@ pastixFinalize( pastix_data_t **pastix_data )
         pastix_starpu_finalize( pastix );
     }
 #endif /* defined(PASTIX_WITH_STARPU) */
+#if defined(PASTIX_WITH_CUDASTF)
+    if (pastix->cudastf != NULL) {
+        pastix_cudastf_finalize( pastix );
+    }
+#endif /* defined(PASTIX_WITH_CUDASTF) */
 
 #if defined(PASTIX_WITH_MPI)
     pastix_atomic_lock( &pastix_mpi_lock );
