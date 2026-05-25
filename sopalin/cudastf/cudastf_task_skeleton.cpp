@@ -290,14 +290,12 @@ struct replay_task_session {
         cblk_child_state& child_state = get_cblk_child_state( cblk, side, child );
         if ( !child_state.packed ) {
             auto& parent = get_cblk_handle( cblk, side );
-            auto t = ctx.task( exec_place::host(),
-                               parent.read( data_place::host() ),
-                               child_state.handle.write( data_place::host() ) );
+            auto t = ctx.host_launch( parent.read( data_place::host() ),
+                                      child_state.handle.write( data_place::host() ) );
             t.set_symbol( std::string( "pack_child_host_" ) + std::to_string( cblk->gcblknum ) +
                           "_" + std::to_string( child.offset ) +
                           "_" + std::to_string( child.nbblok ) );
-            t->*[cblk, child]( cudaStream_t stream, auto parent_data, auto child_data ) {
-                (void)stream;
+            t->*[cblk, child]( auto parent_data, auto child_data ) {
                 std::memcpy( child_data.data_handle(),
                              parent_data.data_handle() + ( cblk->fblokptr + child.offset )->coefind,
                              child_element_count( cblk, child.offset, child.nbblok ) * sizeof(double) );
@@ -358,15 +356,13 @@ struct replay_task_session {
                 continue;
             }
             auto& parent = get_cblk_handle( key.cblk, key.side );
-            auto t = ctx.task( exec_place::host(),
-                               child_state.handle.read( data_place::host() ),
-                               parent.rw( data_place::host() ) );
+            auto t = ctx.host_launch( child_state.handle.read( data_place::host() ),
+                                      parent.rw( data_place::host() ) );
             t.set_symbol( std::string( "flush_child_host_" ) + std::to_string( key.cblk->gcblknum ) +
                           "_" + std::to_string( key.offset ) +
                           "_" + std::to_string( key.nbblok ) );
             t->*[cblk = key.cblk,
-                 child = cblk_partition_child{ key.offset, key.nbblok }]( cudaStream_t stream, auto child_data, auto parent_data ) {
-                (void)stream;
+                 child = cblk_partition_child{ key.offset, key.nbblok }]( auto child_data, auto parent_data ) {
                 std::memcpy( parent_data.data_handle() + ( cblk->fblokptr + child.offset )->coefind,
                              child_data.data_handle(),
                              child_element_count( cblk, child.offset, child.nbblok ) * sizeof(double) );
@@ -450,7 +446,8 @@ std::string make_symbol( int codelet_id,
            "_" + std::to_string( k2 );
 }
 
-void cpu_cblk_dgemmsp( const SolverCblk  *cblk,
+void cpu_cblk_dgemmsp( const pastix_lr_t *lowrank,
+                       const SolverCblk  *cblk,
                        const SolverBlok  *blok,
                        SolverCblk        *fcblk,
                        pastix_coefside_t  sideA,
@@ -459,7 +456,6 @@ void cpu_cblk_dgemmsp( const SolverCblk  *cblk,
                        const double      *B,
                        double            *C )
 {
-    SolverMatrix *solvmtx = current_session->solvmtx;
     cpucblk_dgemmsp( sideA,
                      trans,
                      cblk,
@@ -470,20 +466,20 @@ void cpu_cblk_dgemmsp( const SolverCblk  *cblk,
                      C,
                      nullptr,
                      0,
-                     &(solvmtx->lowrank) );
+                     lowrank );
 }
 
-void cpu_blok_dgemmsp( SolverCblk    *cblk,
-                       SolverCblk    *fcblk,
-                       pastix_int_t   blok_mk,
-                       pastix_int_t   blok_nk,
-                       pastix_int_t   blok_mn,
-                       pastix_trans_t trans,
-                       const double  *A,
-                       const double  *B,
-                       double        *C )
+void cpu_blok_dgemmsp( const pastix_lr_t *lowrank,
+                       SolverCblk        *cblk,
+                       SolverCblk        *fcblk,
+                       pastix_int_t       blok_mk,
+                       pastix_int_t       blok_nk,
+                       pastix_int_t       blok_mn,
+                       pastix_trans_t     trans,
+                       const double      *A,
+                       const double      *B,
+                       double            *C )
 {
-    SolverMatrix *solvmtx = current_session->solvmtx;
     cpublok_dgemmsp( trans,
                      cblk,
                      fcblk,
@@ -493,19 +489,19 @@ void cpu_blok_dgemmsp( SolverCblk    *cblk,
                      A,
                      B,
                      C,
-                     &(solvmtx->lowrank) );
+                     lowrank );
 }
 
-void cpu_blok_dtrsmsp( const SolverCblk *cblk,
-                       pastix_int_t      blok_m,
-                       pastix_side_t     side,
-                       pastix_uplo_t     uplo,
-                       pastix_trans_t    trans,
-                       pastix_diag_t     diag,
-                       const double     *A,
-                       double           *C )
+void cpu_blok_dtrsmsp( const pastix_lr_t *lowrank,
+                       const SolverCblk  *cblk,
+                       pastix_int_t       blok_m,
+                       pastix_side_t      side,
+                       pastix_uplo_t      uplo,
+                       pastix_trans_t     trans,
+                       pastix_diag_t      diag,
+                       const double      *A,
+                       double            *C )
 {
-    SolverMatrix *solvmtx = current_session->solvmtx;
     cpublok_dtrsmsp( side,
                      uplo,
                      trans,
@@ -514,7 +510,7 @@ void cpu_blok_dtrsmsp( const SolverCblk *cblk,
                      blok_m,
                      A,
                      C,
-                     &(solvmtx->lowrank) );
+                     lowrank );
 }
 } // namespace
 
@@ -585,10 +581,9 @@ pastix_cudastf_task_cblk_dpotrfsp( SolverCblk *cblk )
     }
 
     auto& L = current_session->get_cblk_handle( cblk, PastixLCoef );
-    auto t = current_session->ctx.task( exec_place::host(),
-                                        L.rw( data_place::host() ) );
+    auto t = current_session->ctx.host_launch( L.rw( data_place::host() ) );
     t.set_symbol( std::string( "panel_cblk_potrf_" ) + std::to_string( cblk->gcblknum ) );
-    t->*[solvmtx = current_session->solvmtx, cblk]( cudaStream_t stream, auto L_data ) {
+    t->*[solvmtx = current_session->solvmtx, cblk]( auto L_data ) {
         if ( pastix_cudastf_replay_debug_enabled() ) {
             void *expected = cblk_getdata( cblk, PastixLCoef );
             fprintf( stderr,
@@ -598,7 +593,6 @@ pastix_cudastf_task_cblk_dpotrfsp( SolverCblk *cblk )
                      expected,
                      L_data.data_handle() == expected );
         }
-        cuda_safe_call( cudaStreamSynchronize( stream ) );
         cpucblk_dpotrfsp1d_panel( solvmtx, cblk, L_data.data_handle() );
     };
 }
@@ -619,14 +613,12 @@ pastix_cudastf_task_diag_dpotrfsp( SolverCblk *cblk )
     auto child = replay_task_session::diag_child();
     current_session->ensure_child_packed_on_host( cblk, PastixLCoef, child );
     auto& L = current_session->get_cblk_child_handle( cblk, PastixLCoef, child );
-    auto t = current_session->ctx.task( exec_place::host(),
-                                        L.rw( data_place::host() ) );
+    auto t = current_session->ctx.host_launch( L.rw( data_place::host() ) );
     t.set_symbol( std::string( "diag_blok_potrf_" ) + std::to_string( cblk->gcblknum ) );
-    t->*[session = current_session.get(), solvmtx = current_session->solvmtx, cblk, child]( cudaStream_t stream, auto L_data ) {
-        cuda_safe_call( cudaStreamSynchronize( stream ) );
+    t->*[solvmtx = current_session->solvmtx, cblk]( auto L_data ) {
         cpucblk_dpotrfsp1d_potrf( solvmtx, cblk, L_data.data_handle() );
-        session->mark_child_dirty( cblk, PastixLCoef, child, true );
     };
+    current_session->mark_child_dirty( cblk, PastixLCoef, child, true );
 }
 
 extern "C" void
@@ -757,36 +749,48 @@ pastix_cudastf_replay_task_cblk_dgemmsp( pastix_task_key_t  key,
         const std::string symbol = std::string( "replay_host_cblk_dgemmsp_" ) +
                                    std::to_string( cblk->gcblknum ) +
                                    "_" + std::to_string( fcblk->gcblknum );
+        const pastix_lr_t *lowrank = &current_session->solvmtx->lowrank;
         if ( ab_alias ) {
-            auto t = current_session->ctx.task( exec_place::host(),
-                                                A.read(),
-                                                C.rw() );
+            auto t = current_session->ctx.host_launch( A.read(),
+                                                       C.rw() );
             t.set_symbol( symbol );
-            t->*[cblk, blok, fcblk,
+            t->*[lowrank,
+                 cblk,
+                 blok,
+                 fcblk,
                  sideA = static_cast<pastix_coefside_t>( sideA ),
-                 trans = static_cast<pastix_trans_t>( trans )]( cudaStream_t stream, auto A_data, auto C_data ) {
-                cuda_safe_call( cudaStreamSynchronize( stream ) );
-                cpu_cblk_dgemmsp( cblk, blok, fcblk, sideA, trans,
-                                   A_data.data_handle(),
-                                   A_data.data_handle(),
-                                   C_data.data_handle() );
+                 trans = static_cast<pastix_trans_t>( trans )]( auto A_data, auto C_data ) {
+                cpu_cblk_dgemmsp( lowrank,
+                                  cblk,
+                                  blok,
+                                  fcblk,
+                                  sideA,
+                                  trans,
+                                  A_data.data_handle(),
+                                  A_data.data_handle(),
+                                  C_data.data_handle() );
             };
         }
         else {
-            auto t = current_session->ctx.task( exec_place::host(),
-                                                A.read(),
-                                                B.read(),
-                                                C.rw() );
+            auto t = current_session->ctx.host_launch( A.read(),
+                                                       B.read(),
+                                                       C.rw() );
             t.set_symbol( symbol );
-            t->*[cblk, blok, fcblk,
+            t->*[lowrank,
+                 cblk,
+                 blok,
+                 fcblk,
                  sideA = static_cast<pastix_coefside_t>( sideA ),
-                 sideB = static_cast<pastix_coefside_t>( sideB ),
-                 trans = static_cast<pastix_trans_t>( trans )]( cudaStream_t stream, auto A_data, auto B_data, auto C_data ) {
-                cuda_safe_call( cudaStreamSynchronize( stream ) );
-                cpu_cblk_dgemmsp( cblk, blok, fcblk, sideA, trans,
-                                   A_data.data_handle(),
-                                   B_data.data_handle(),
-                                   C_data.data_handle() );
+                 trans = static_cast<pastix_trans_t>( trans )]( auto A_data, auto B_data, auto C_data ) {
+                cpu_cblk_dgemmsp( lowrank,
+                                  cblk,
+                                  blok,
+                                  fcblk,
+                                  sideA,
+                                  trans,
+                                  A_data.data_handle(),
+                                  B_data.data_handle(),
+                                  C_data.data_handle() );
             };
         }
         }
@@ -852,8 +856,7 @@ pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
                                             A.read( data_place::device( device_id ) ),
                                             C.rw( data_place::device( device_id ) ) );
         t.set_symbol( symbol );
-        t->*[session = current_session.get(),
-             expected_device = device_id,
+        t->*[expected_device = device_id,
              cblk,
              fcblk,
              blokA,
@@ -866,7 +869,6 @@ pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
              blok_mk,
              blok_nk,
              blok_mn,
-             sideA,
              trans = static_cast<pastix_trans_t>( trans ),
              execute_kernel]( cudaStream_t stream, auto A_data, auto C_data ) {
             int current_device = -1;
@@ -891,7 +893,6 @@ pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
                                  Cptr,
                                  lowrank,
                                  stream );
-                session->mark_child_dirty( fcblk, sideA, childC, false );
             }
         };
     }
@@ -901,8 +902,7 @@ pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
                                             B.read( data_place::device( device_id ) ),
                                             C.rw( data_place::device( device_id ) ) );
         t.set_symbol( symbol );
-        t->*[session = current_session.get(),
-             expected_device = device_id,
+        t->*[expected_device = device_id,
              cblk,
              fcblk,
              blokA,
@@ -915,7 +915,6 @@ pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
              blok_mk,
              blok_nk,
              blok_mn,
-             sideA,
              trans = static_cast<pastix_trans_t>( trans ),
              execute_kernel]( cudaStream_t stream, auto A_data, auto B_data, auto C_data ) {
             int current_device = -1;
@@ -940,9 +939,11 @@ pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
                                  Cptr,
                                  lowrank,
                                  stream );
-                session->mark_child_dirty( fcblk, sideA, childC, false );
             }
         };
+    }
+    if ( execute_kernel ) {
+        current_session->mark_child_dirty( fcblk, sideA, childC, false );
     }
 
     if ( pastix_cudastf_replay_debug_enabled() ) {
@@ -995,49 +996,55 @@ pastix_cudastf_replay_task_blok_dgemmsp( pastix_task_key_t key,
         const std::string symbol = std::string( "replay_host_blok_dgemmsp_" ) +
                                    std::to_string( cblk->gcblknum ) +
                                    "_" + std::to_string( fcblk->gcblknum );
+        const pastix_lr_t *lowrank = &current_session->solvmtx->lowrank;
         if ( ab_alias ) {
-            auto t = current_session->ctx.task( exec_place::host(),
-                                                A.read( data_place::host() ),
-                                                C.rw( data_place::host() ) );
+            auto t = current_session->ctx.host_launch( A.read( data_place::host() ),
+                                                       C.rw( data_place::host() ) );
             t.set_symbol( symbol );
-            t->*[session = current_session.get(),
-                 cblk, fcblk, blokA, blokB, blokC,
-                 childA, childB, childC,
-                 sideA,
-                 trans = static_cast<pastix_trans_t>( trans )]( cudaStream_t stream, auto A_data, auto C_data ) {
-                cuda_safe_call( cudaStreamSynchronize( stream ) );
+            t->*[lowrank,
+                 cblk,
+                 fcblk,
+                 blokA,
+                 blokB,
+                 blokC,
+                 childA,
+                 childB,
+                 childC,
+                 trans = static_cast<pastix_trans_t>( trans )]( auto A_data, auto C_data ) {
                 pastix_int_t blok_mk = static_cast<pastix_int_t>( blokA - cblk->fblokptr );
                 pastix_int_t blok_nk = static_cast<pastix_int_t>( blokB - cblk->fblokptr );
                 pastix_int_t blok_mn = static_cast<pastix_int_t>( blokC - fcblk->fblokptr );
                 const double *Aptr = A_data.data_handle() + replay_task_session::child_local_offset( cblk, childA, blokA );
                 const double *Bptr = A_data.data_handle() + replay_task_session::child_local_offset( cblk, childB, blokB );
                 double *Cptr = C_data.data_handle() + replay_task_session::child_local_offset( fcblk, childC, blokC );
-                cpu_blok_dgemmsp( cblk, fcblk, blok_mk, blok_nk, blok_mn, trans, Aptr, Bptr, Cptr );
-                session->mark_child_dirty( fcblk, sideA, childC, true );
+                cpu_blok_dgemmsp( lowrank, cblk, fcblk, blok_mk, blok_nk, blok_mn, trans, Aptr, Bptr, Cptr );
             };
         }
         else {
-            auto t = current_session->ctx.task( exec_place::host(),
-                                                A.read( data_place::host() ),
-                                                B.read( data_place::host() ),
-                                                C.rw( data_place::host() ) );
+            auto t = current_session->ctx.host_launch( A.read( data_place::host() ),
+                                                       B.read( data_place::host() ),
+                                                       C.rw( data_place::host() ) );
             t.set_symbol( symbol );
-            t->*[session = current_session.get(),
-                 cblk, fcblk, blokA, blokB, blokC,
-                 childA, childB, childC,
-                 sideA,
-                 trans = static_cast<pastix_trans_t>( trans )]( cudaStream_t stream, auto A_data, auto B_data, auto C_data ) {
-                cuda_safe_call( cudaStreamSynchronize( stream ) );
+            t->*[lowrank,
+                 cblk,
+                 fcblk,
+                 blokA,
+                 blokB,
+                 blokC,
+                 childA,
+                 childB,
+                 childC,
+                 trans = static_cast<pastix_trans_t>( trans )]( auto A_data, auto B_data, auto C_data ) {
                 pastix_int_t blok_mk = static_cast<pastix_int_t>( blokA - cblk->fblokptr );
                 pastix_int_t blok_nk = static_cast<pastix_int_t>( blokB - cblk->fblokptr );
                 pastix_int_t blok_mn = static_cast<pastix_int_t>( blokC - fcblk->fblokptr );
                 const double *Aptr = A_data.data_handle() + replay_task_session::child_local_offset( cblk, childA, blokA );
                 const double *Bptr = B_data.data_handle() + replay_task_session::child_local_offset( cblk, childB, blokB );
                 double *Cptr = C_data.data_handle() + replay_task_session::child_local_offset( fcblk, childC, blokC );
-                cpu_blok_dgemmsp( cblk, fcblk, blok_mk, blok_nk, blok_mn, trans, Aptr, Bptr, Cptr );
-                session->mark_child_dirty( fcblk, sideA, childC, true );
+                cpu_blok_dgemmsp( lowrank, cblk, fcblk, blok_mk, blok_nk, blok_mn, trans, Aptr, Bptr, Cptr );
             };
         }
+        current_session->mark_child_dirty( fcblk, sideA, childC, true );
     }
     else {
         pastix_cudastf_task_blok_dgemmsp_device( entry.device_id,
@@ -1092,15 +1099,12 @@ pastix_cudastf_task_blok_dtrsmsp_device( int              device_id,
                                         target_handle.rw( data_place::device( device_id ) ) );
     t.set_symbol( std::string( "blok_dtrsmsp_" ) + std::to_string( cblk->gcblknum ) +
                   "_" + std::to_string( blok_m ) );
-    t->*[session = current_session.get(),
-         expected_device = device_id,
+    t->*[expected_device = device_id,
          cblk,
          blok,
          lowrank = &current_session->solvmtx->lowrank,
-         diag_child,
          group,
          blok_m,
-         coef,
          side = static_cast<pastix_side_t>( side ),
          uplo = static_cast<pastix_uplo_t>( uplo ),
          trans = static_cast<pastix_trans_t>( trans ),
@@ -1126,9 +1130,11 @@ pastix_cudastf_task_blok_dtrsmsp_device( int              device_id,
                              Cptr,
                              lowrank,
                              stream );
-            session->mark_child_dirty( cblk, coef, group, false );
         }
     };
+    if ( execute_kernel ) {
+        current_session->mark_child_dirty( cblk, coef, group, false );
+    }
 
     if ( pastix_cudastf_replay_debug_enabled() ) {
         fprintf( stderr,
@@ -1170,22 +1176,24 @@ pastix_cudastf_replay_task_blok_dtrsmsp( pastix_task_key_t key,
         const std::string symbol = std::string( "replay_host_blok_dtrsmsp_" ) +
                                    std::to_string( cblk->gcblknum ) +
                                    "_" + std::to_string( static_cast<pastix_int_t>( blok - cblk->fblokptr ) );
-        auto t = current_session->ctx.task( exec_place::host(),
-                                            diag_handle.read( data_place::host() ),
-                                            group_handle.rw( data_place::host() ) );
+        const pastix_lr_t *lowrank = &current_session->solvmtx->lowrank;
+        auto t = current_session->ctx.host_launch( diag_handle.read( data_place::host() ),
+                                                   group_handle.rw( data_place::host() ) );
         t.set_symbol( symbol );
-        t->*[session = current_session.get(), cblk, blok, coef, group,
+        t->*[lowrank,
+             cblk,
+             blok,
+             group,
              side = static_cast<pastix_side_t>( side ),
              uplo = static_cast<pastix_uplo_t>( uplo ),
              trans = static_cast<pastix_trans_t>( trans ),
-             diag = static_cast<pastix_diag_t>( diag )]( cudaStream_t stream, auto diag_data, auto group_data ) {
-            cuda_safe_call( cudaStreamSynchronize( stream ) );
+             diag = static_cast<pastix_diag_t>( diag )]( auto diag_data, auto group_data ) {
             pastix_int_t blok_m = static_cast<pastix_int_t>( blok - cblk->fblokptr );
             const double *Aptr = diag_data.data_handle();
             double *Cptr = group_data.data_handle() + replay_task_session::child_local_offset( cblk, group, blok );
-            cpu_blok_dtrsmsp( cblk, blok_m, side, uplo, trans, diag, Aptr, Cptr );
-            session->mark_child_dirty( cblk, coef, group, true );
+            cpu_blok_dtrsmsp( lowrank, cblk, blok_m, side, uplo, trans, diag, Aptr, Cptr );
         };
+        current_session->mark_child_dirty( cblk, coef, group, true );
     }
     else {
         pastix_cudastf_task_blok_dtrsmsp_device( entry.device_id,
