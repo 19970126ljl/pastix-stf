@@ -59,8 +59,7 @@ void pastix_cudastf_task_cblk_dgemmsp_device( int              device_id,
                                               SolverCblk       *fcblk,
                                               int              sideA,
                                               int              sideB,
-                                              int              trans,
-                                              int              execute_kernel );
+                                              int              trans );
 void pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
                                               SolverCblk       *cblk,
                                               SolverCblk       *fcblk,
@@ -69,8 +68,7 @@ void pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
                                               const SolverBlok *blokC,
                                               int              sideA,
                                               int              sideB,
-                                              int              trans,
-                                              int              execute_kernel );
+                                              int              trans );
 void pastix_cudastf_task_blok_dtrsmsp_device( int              device_id,
                                               const SolverCblk *cblk,
                                               const SolverBlok *blok,
@@ -78,16 +76,14 @@ void pastix_cudastf_task_blok_dtrsmsp_device( int              device_id,
                                               int              side,
                                               int              uplo,
                                               int              trans,
-                                              int              diag,
-                                              int              execute_kernel );
+                                              int              diag );
 void pastix_cudastf_replay_task_cblk_dgemmsp( pastix_task_key_t  key,
                                               const SolverCblk *cblk,
                                               const SolverBlok *blok,
                                               SolverCblk       *fcblk,
                                               int              sideA,
                                               int              sideB,
-                                              int              trans,
-                                              int              execute_kernel );
+                                              int              trans );
 void pastix_cudastf_replay_task_blok_dgemmsp( pastix_task_key_t key,
                                               SolverCblk       *cblk,
                                               SolverCblk       *fcblk,
@@ -96,8 +92,7 @@ void pastix_cudastf_replay_task_blok_dgemmsp( pastix_task_key_t key,
                                               const SolverBlok *blokC,
                                               int              sideA,
                                               int              sideB,
-                                              int              trans,
-                                              int              execute_kernel );
+                                              int              trans );
 void pastix_cudastf_replay_task_blok_dtrsmsp( pastix_task_key_t key,
                                               const SolverCblk *cblk,
                                               const SolverBlok *blok,
@@ -105,8 +100,7 @@ void pastix_cudastf_replay_task_blok_dtrsmsp( pastix_task_key_t key,
                                               int              side,
                                               int              uplo,
                                               int              trans,
-                                              int              diag,
-                                              int              execute_kernel );
+                                              int              diag );
 void pastix_cudastf_replay_task_skeleton_end( void );
 
 #ifdef __cplusplus

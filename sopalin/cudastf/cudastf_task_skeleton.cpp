@@ -661,8 +661,7 @@ pastix_cudastf_task_cblk_dgemmsp_device( int              device_id,
                                          SolverCblk       *fcblk,
                                          int              sideA,
                                          int              sideB,
-                                         int              trans,
-                                         int              execute_kernel )
+                                         int              trans )
 {
     if ( current_session == nullptr ) {
         return;
@@ -685,8 +684,7 @@ pastix_cudastf_task_cblk_dgemmsp_device( int              device_id,
              fcblk,
              lowrank = &current_session->solvmtx->lowrank,
              sideA = static_cast<pastix_coefside_t>( sideA ),
-             trans = static_cast<pastix_trans_t>( trans ),
-             execute_kernel]( cudaStream_t stream, auto A_data, auto C_data ) {
+             trans = static_cast<pastix_trans_t>( trans )]( cudaStream_t stream, auto A_data, auto C_data ) {
             int current_device = -1;
             cuda_safe_call( cudaGetDevice( &current_device ) );
             _CCCL_ASSERT( current_device == expected_device, "CUDASTF placement selected the wrong CUDA device" );
@@ -694,18 +692,16 @@ pastix_cudastf_task_cblk_dgemmsp_device( int              device_id,
             cublasHandle_t& handle = get_cublas_handle( current_device, stream );
             (void)handle;
 
-            if ( execute_kernel ) {
-                gpucblk_dgemmsp( sideA,
-                                 trans,
-                                 cblk,
-                                 blok,
-                                 fcblk,
-                                 A_data.data_handle(),
-                                 A_data.data_handle(),
-                                 C_data.data_handle(),
-                                 lowrank,
-                                 stream );
-            }
+            gpucblk_dgemmsp( sideA,
+                              trans,
+                              cblk,
+                              blok,
+                              fcblk,
+                              A_data.data_handle(),
+                              A_data.data_handle(),
+                              C_data.data_handle(),
+                              lowrank,
+                              stream );
         };
     }
     else {
@@ -720,8 +716,7 @@ pastix_cudastf_task_cblk_dgemmsp_device( int              device_id,
              fcblk,
              lowrank = &current_session->solvmtx->lowrank,
              sideA = static_cast<pastix_coefside_t>( sideA ),
-             trans = static_cast<pastix_trans_t>( trans ),
-             execute_kernel]( cudaStream_t stream, auto A_data, auto B_data, auto C_data ) {
+             trans = static_cast<pastix_trans_t>( trans )]( cudaStream_t stream, auto A_data, auto B_data, auto C_data ) {
             int current_device = -1;
             cuda_safe_call( cudaGetDevice( &current_device ) );
             _CCCL_ASSERT( current_device == expected_device, "CUDASTF placement selected the wrong CUDA device" );
@@ -729,29 +724,26 @@ pastix_cudastf_task_cblk_dgemmsp_device( int              device_id,
             cublasHandle_t& handle = get_cublas_handle( current_device, stream );
             (void)handle;
 
-            if ( execute_kernel ) {
-                gpucblk_dgemmsp( sideA,
-                                 trans,
-                                 cblk,
-                                 blok,
-                                 fcblk,
-                                 A_data.data_handle(),
-                                 B_data.data_handle(),
-                                 C_data.data_handle(),
-                                 lowrank,
-                                 stream );
-            }
+            gpucblk_dgemmsp( sideA,
+                              trans,
+                              cblk,
+                              blok,
+                              fcblk,
+                              A_data.data_handle(),
+                              B_data.data_handle(),
+                              C_data.data_handle(),
+                              lowrank,
+                              stream );
         };
     }
 
     if ( pastix_cudastf_replay_debug_enabled() ) {
         fprintf( stderr,
-                 "pastix_cudastf: cblk_dgemmsp data task cblk=%ld blok=%ld fcblk=%ld on device=%d execute=%d\n",
+                 "pastix_cudastf: cblk_dgemmsp data task cblk=%ld blok=%ld fcblk=%ld on device=%d\n",
                  (long)cblk->gcblknum,
                  (long)( blok - cblk->fblokptr ),
                  (long)fcblk->gcblknum,
-                 device_id,
-                 execute_kernel );
+                 device_id );
     }
 }
 
@@ -762,8 +754,7 @@ pastix_cudastf_replay_task_cblk_dgemmsp( pastix_task_key_t  key,
                                          SolverCblk       *fcblk,
                                          int              sideA,
                                          int              sideB,
-                                         int              trans,
-                                         int              execute_kernel )
+                                         int              trans )
 {
     pastix_cudastf_replay_entry_t entry;
 
@@ -834,20 +825,18 @@ pastix_cudastf_replay_task_cblk_dgemmsp( pastix_task_key_t  key,
                                                  fcblk,
                                                  sideA,
                                                  sideB,
-                                                 trans,
-                                                 execute_kernel );
+                                                 trans );
     }
 
     if ( pastix_cudastf_replay_debug_enabled() ) {
         fprintf( stderr,
-                 "pastix_cudastf: replay cblk_dgemmsp data task key=(%d,%lld,%lld,%lld) arch=%d device=%d execute=%d\n",
+                 "pastix_cudastf: replay cblk_dgemmsp data task key=(%d,%lld,%lld,%lld) arch=%d device=%d\n",
                  key.codelet_id,
                  (long long)key.k0,
                  (long long)key.k1,
                  (long long)key.k2,
                  entry.arch,
-                 entry.device_id,
-                 execute_kernel );
+                 entry.device_id );
     }
 }
 
@@ -860,8 +849,7 @@ pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
                                          const SolverBlok *blokC,
                                          int              sideA,
                                          int              sideB,
-                                         int              trans,
-                                         int              execute_kernel )
+                                         int              trans )
 {
     if ( current_session == nullptr ) {
         return;
@@ -902,8 +890,7 @@ pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
              blok_mk,
              blok_nk,
              blok_mn,
-             trans = static_cast<pastix_trans_t>( trans ),
-             execute_kernel]( cudaStream_t stream, auto A_data, auto C_data ) {
+             trans = static_cast<pastix_trans_t>( trans )]( cudaStream_t stream, auto A_data, auto C_data ) {
             int current_device = -1;
             cuda_safe_call( cudaGetDevice( &current_device ) );
             _CCCL_ASSERT( current_device == expected_device, "CUDASTF placement selected the wrong CUDA device" );
@@ -911,22 +898,20 @@ pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
             cublasHandle_t& handle = get_cublas_handle( current_device, stream );
             (void)handle;
 
-            if ( execute_kernel ) {
-                const double *Aptr = A_data.data_handle() + replay_task_session::child_local_offset( cblk, childA, blokA );
-                const double *Bptr = A_data.data_handle() + replay_task_session::child_local_offset( cblk, childB, blokB );
-                double *Cptr = C_data.data_handle() + replay_task_session::child_local_offset( fcblk, childC, blokC );
-                gpublok_dgemmsp( trans,
-                                 cblk,
-                                 fcblk,
-                                 blok_mk,
-                                 blok_nk,
-                                 blok_mn,
-                                 Aptr,
-                                 Bptr,
-                                 Cptr,
-                                 lowrank,
-                                 stream );
-            }
+            const double *Aptr = A_data.data_handle() + replay_task_session::child_local_offset( cblk, childA, blokA );
+            const double *Bptr = A_data.data_handle() + replay_task_session::child_local_offset( cblk, childB, blokB );
+            double *Cptr = C_data.data_handle() + replay_task_session::child_local_offset( fcblk, childC, blokC );
+            gpublok_dgemmsp( trans,
+                             cblk,
+                             fcblk,
+                             blok_mk,
+                             blok_nk,
+                             blok_mn,
+                             Aptr,
+                             Bptr,
+                             Cptr,
+                             lowrank,
+                             stream );
         };
     }
     else {
@@ -948,8 +933,7 @@ pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
              blok_mk,
              blok_nk,
              blok_mn,
-             trans = static_cast<pastix_trans_t>( trans ),
-             execute_kernel]( cudaStream_t stream, auto A_data, auto B_data, auto C_data ) {
+             trans = static_cast<pastix_trans_t>( trans )]( cudaStream_t stream, auto A_data, auto B_data, auto C_data ) {
             int current_device = -1;
             cuda_safe_call( cudaGetDevice( &current_device ) );
             _CCCL_ASSERT( current_device == expected_device, "CUDASTF placement selected the wrong CUDA device" );
@@ -957,38 +941,33 @@ pastix_cudastf_task_blok_dgemmsp_device( int              device_id,
             cublasHandle_t& handle = get_cublas_handle( current_device, stream );
             (void)handle;
 
-            if ( execute_kernel ) {
-                const double *Aptr = A_data.data_handle() + replay_task_session::child_local_offset( cblk, childA, blokA );
-                const double *Bptr = B_data.data_handle() + replay_task_session::child_local_offset( cblk, childB, blokB );
-                double *Cptr = C_data.data_handle() + replay_task_session::child_local_offset( fcblk, childC, blokC );
-                gpublok_dgemmsp( trans,
-                                 cblk,
-                                 fcblk,
-                                 blok_mk,
-                                 blok_nk,
-                                 blok_mn,
-                                 Aptr,
-                                 Bptr,
-                                 Cptr,
-                                 lowrank,
-                                 stream );
-            }
+            const double *Aptr = A_data.data_handle() + replay_task_session::child_local_offset( cblk, childA, blokA );
+            const double *Bptr = B_data.data_handle() + replay_task_session::child_local_offset( cblk, childB, blokB );
+            double *Cptr = C_data.data_handle() + replay_task_session::child_local_offset( fcblk, childC, blokC );
+            gpublok_dgemmsp( trans,
+                             cblk,
+                             fcblk,
+                             blok_mk,
+                             blok_nk,
+                             blok_mn,
+                             Aptr,
+                             Bptr,
+                             Cptr,
+                             lowrank,
+                             stream );
         };
     }
-    if ( execute_kernel ) {
-        current_session->mark_child_dirty( fcblk, sideA, childC, false );
-    }
+    current_session->mark_child_dirty( fcblk, sideA, childC, false );
 
     if ( pastix_cudastf_replay_debug_enabled() ) {
         fprintf( stderr,
-                 "pastix_cudastf: blok_dgemmsp data task cblk=%ld fcblk=%ld blok_mk=%ld blok_nk=%ld blok_mn=%ld on device=%d execute=%d\n",
+                 "pastix_cudastf: blok_dgemmsp data task cblk=%ld fcblk=%ld blok_mk=%ld blok_nk=%ld blok_mn=%ld on device=%d\n",
                  (long)cblk->gcblknum,
                  (long)fcblk->gcblknum,
                  (long)blok_mk,
                  (long)blok_nk,
                  (long)blok_mn,
-                 device_id,
-                 execute_kernel );
+                 device_id );
     }
 }
 
@@ -1001,8 +980,7 @@ pastix_cudastf_replay_task_blok_dgemmsp( pastix_task_key_t key,
                                          const SolverBlok *blokC,
                                          int              sideA,
                                          int              sideB,
-                                         int              trans,
-                                         int              execute_kernel )
+                                         int              trans )
 {
     pastix_cudastf_replay_entry_t entry;
 
@@ -1088,20 +1066,18 @@ pastix_cudastf_replay_task_blok_dgemmsp( pastix_task_key_t key,
                                                  blokC,
                                                  sideA,
                                                  sideB,
-                                                 trans,
-                                                 execute_kernel );
+                                                 trans );
     }
 
     if ( pastix_cudastf_replay_debug_enabled() ) {
         fprintf( stderr,
-                 "pastix_cudastf: replay blok_dgemmsp data task key=(%d,%lld,%lld,%lld) arch=%d device=%d execute=%d\n",
+                 "pastix_cudastf: replay blok_dgemmsp data task key=(%d,%lld,%lld,%lld) arch=%d device=%d\n",
                  key.codelet_id,
                  (long long)key.k0,
                  (long long)key.k1,
                  (long long)key.k2,
                  entry.arch,
-                 entry.device_id,
-                 execute_kernel );
+                 entry.device_id );
     }
 }
 
@@ -1113,8 +1089,7 @@ pastix_cudastf_task_blok_dtrsmsp_device( int              device_id,
                                          int              side,
                                          int              uplo,
                                          int              trans,
-                                         int              diag,
-                                         int              execute_kernel )
+                                         int              diag )
 {
     if ( current_session == nullptr ) {
         return;
@@ -1141,8 +1116,7 @@ pastix_cudastf_task_blok_dtrsmsp_device( int              device_id,
          side = static_cast<pastix_side_t>( side ),
          uplo = static_cast<pastix_uplo_t>( uplo ),
          trans = static_cast<pastix_trans_t>( trans ),
-         diag = static_cast<pastix_diag_t>( diag ),
-         execute_kernel]( cudaStream_t stream, auto diag_data, auto target_data ) {
+         diag = static_cast<pastix_diag_t>( diag )]( cudaStream_t stream, auto diag_data, auto target_data ) {
         int current_device = -1;
         cuda_safe_call( cudaGetDevice( &current_device ) );
         _CCCL_ASSERT( current_device == expected_device, "CUDASTF placement selected the wrong CUDA device" );
@@ -1150,32 +1124,27 @@ pastix_cudastf_task_blok_dtrsmsp_device( int              device_id,
         cublasHandle_t& handle = get_cublas_handle( current_device, stream );
         (void)handle;
 
-        if ( execute_kernel ) {
-            const double *Aptr = diag_data.data_handle();
-            double *Cptr = target_data.data_handle() + replay_task_session::child_local_offset( cblk, group, blok );
-            gpublok_dtrsmsp( side,
-                             uplo,
-                             trans,
-                             diag,
-                             cblk,
-                             blok_m,
-                             Aptr,
-                             Cptr,
-                             lowrank,
-                             stream );
-        }
+        const double *Aptr = diag_data.data_handle();
+        double *Cptr = target_data.data_handle() + replay_task_session::child_local_offset( cblk, group, blok );
+        gpublok_dtrsmsp( side,
+                         uplo,
+                         trans,
+                         diag,
+                         cblk,
+                         blok_m,
+                         Aptr,
+                         Cptr,
+                         lowrank,
+                         stream );
     };
-    if ( execute_kernel ) {
-        current_session->mark_child_dirty( cblk, coef, group, false );
-    }
+    current_session->mark_child_dirty( cblk, coef, group, false );
 
     if ( pastix_cudastf_replay_debug_enabled() ) {
         fprintf( stderr,
-                 "pastix_cudastf: blok_dtrsmsp data task cblk=%ld blok_m=%ld on device=%d execute=%d\n",
+                 "pastix_cudastf: blok_dtrsmsp data task cblk=%ld blok_m=%ld on device=%d\n",
                  (long)cblk->gcblknum,
                  (long)blok_m,
-                 device_id,
-                 execute_kernel );
+                 device_id );
     }
 }
 
@@ -1187,8 +1156,7 @@ pastix_cudastf_replay_task_blok_dtrsmsp( pastix_task_key_t key,
                                          int              side,
                                          int              uplo,
                                          int              trans,
-                                         int              diag,
-                                         int              execute_kernel )
+                                         int              diag )
 {
     pastix_cudastf_replay_entry_t entry;
 
@@ -1236,20 +1204,18 @@ pastix_cudastf_replay_task_blok_dtrsmsp( pastix_task_key_t key,
                                                  side,
                                                  uplo,
                                                  trans,
-                                                 diag,
-                                                 execute_kernel );
+                                                 diag );
     }
 
     if ( pastix_cudastf_replay_debug_enabled() ) {
         fprintf( stderr,
-                 "pastix_cudastf: replay blok_dtrsmsp data task key=(%d,%lld,%lld,%lld) arch=%d device=%d execute=%d\n",
+                 "pastix_cudastf: replay blok_dtrsmsp data task key=(%d,%lld,%lld,%lld) arch=%d device=%d\n",
                  key.codelet_id,
                  (long long)key.k0,
                  (long long)key.k1,
                  (long long)key.k2,
                  entry.arch,
-                 entry.device_id,
-                 execute_kernel );
+                 entry.device_id );
     }
 }
 

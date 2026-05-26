@@ -26,12 +26,6 @@ typedef struct cudastf_replay_scan_stats_s {
     int hard_error;
 } cudastf_replay_scan_stats_t;
 
-static int
-cudastf_dpotrf_execute_kernels_enabled( void )
-{
-    return pastix_env_is_on( "PASTIX_CUDASTF_EXECUTE_KERNELS" );
-}
-
 static SolverBlok *
 cudastf_dpotrf_find_blok_gemmsp_c( const SolverCblk *cblk,
                                    SolverCblk       *fcblk,
@@ -131,20 +125,18 @@ cudastf_dpotrf_submit_blok_gemmsp( cudastf_exec_mode_t          mode,
                                              blokC,
                                              PastixLCoef,
                                              PastixLCoef,
-                                             PastixTrans,
-                                             cudastf_dpotrf_execute_kernels_enabled() );
+                                             PastixTrans );
     stats->blok_gemmsp_data_count++;
 
     if ( pastix_cudastf_replay_debug_enabled() ) {
         fprintf( stderr,
-                 "pastix_cudastf: blok_dgemmsp key=(%d,%lld,%lld,%lld) arch=%d device=%d execute=%d\n",
+                 "pastix_cudastf: blok_dgemmsp key=(%d,%lld,%lld,%lld) arch=%d device=%d\n",
                  key->codelet_id,
                  (long long)key->k0,
                  (long long)key->k1,
                  (long long)key->k2,
                  entry.arch,
-                 entry.device_id,
-                 cudastf_dpotrf_execute_kernels_enabled() );
+                 entry.device_id );
     }
     return 1;
 }
@@ -171,20 +163,18 @@ cudastf_dpotrf_submit_blok_trsmsp( cudastf_exec_mode_t          mode,
                                              PastixRight,
                                              PastixLower,
                                              PastixTrans,
-                                             PastixNonUnit,
-                                             cudastf_dpotrf_execute_kernels_enabled() );
+                                             PastixNonUnit );
     stats->blok_trsmsp_data_count++;
 
     if ( pastix_cudastf_replay_debug_enabled() ) {
         fprintf( stderr,
-                 "pastix_cudastf: blok_dtrsmsp key=(%d,%lld,%lld,%lld) arch=%d device=%d execute=%d\n",
+                 "pastix_cudastf: blok_dtrsmsp key=(%d,%lld,%lld,%lld) arch=%d device=%d\n",
                  key->codelet_id,
                  (long long)key->k0,
                  (long long)key->k1,
                  (long long)key->k2,
                  entry.arch,
-                 entry.device_id,
-                 cudastf_dpotrf_execute_kernels_enabled() );
+                 entry.device_id );
     }
     return 1;
 }
@@ -210,20 +200,18 @@ cudastf_dpotrf_submit_cblk_gemmsp( cudastf_exec_mode_t          mode,
                                              fcblk,
                                              PastixLCoef,
                                              PastixLCoef,
-                                             PastixTrans,
-                                             cudastf_dpotrf_execute_kernels_enabled() );
+                                             PastixTrans );
     stats->cblk_gemmsp_data_count++;
 
     if ( pastix_cudastf_replay_debug_enabled() ) {
         fprintf( stderr,
-                 "pastix_cudastf: cblk_dgemmsp key=(%d,%lld,%lld,%lld) arch=%d device=%d execute=%d\n",
+                 "pastix_cudastf: cblk_dgemmsp key=(%d,%lld,%lld,%lld) arch=%d device=%d\n",
                  key->codelet_id,
                  (long long)key->k0,
                  (long long)key->k1,
                  (long long)key->k2,
                  entry.arch,
-                 entry.device_id,
-                 cudastf_dpotrf_execute_kernels_enabled() );
+                 entry.device_id );
     }
     return 1;
 }
