@@ -65,6 +65,7 @@ typedef struct {
 static struct {
     int             initialized;
     int             trace_active;   /* PASTIX_TRACE_FILE set */
+    int             trace_recording;
     int             replay_active;  /* PASTIX_REPLAY_FILE set */
     FILE           *trace_fp;
     pthread_mutex_t trace_mu;
@@ -197,9 +198,8 @@ replay_parse_line( char *line, replay_entry_t *out )
 }
 
 /**
- * Load replay file. Entries with duplicate keys overwrite earlier ones;
- * for traces with multiple bench iterations the last (post-warmup) entry
- * wins.
+ * Load replay file. Entries with duplicate keys are collapsed for compatibility
+ * with older multi-iteration traces.
  */
 static void
 replay_load( const char *path )
@@ -245,8 +245,8 @@ replay_load( const char *path )
 
     if ( !tab ) return;
 
-    /* Stable sort then dedupe in place, keeping the last entry per key
-     * (the warm-cache iteration's mapping). */
+    /* Sort then dedupe in place. Workspace-generated traces are expected to
+     * contain one row per replay key. */
     qsort( tab, n, sizeof(*tab), replay_entry_cmp );
     size_t out = 0;
     for ( size_t i = 0; i < n; i++ ) {
@@ -296,7 +296,7 @@ replay_lookup( pastix_task_key_t key )
 void *
 pastix_trace_alloc_record( pastix_task_key_t key )
 {
-    if ( !G.trace_active ) return NULL;
+    if ( !G.trace_active || !G.trace_recording ) return NULL;
     record_arg_t *r = malloc( sizeof(*r) );
     if ( !r ) return NULL;
     uint64_t seq;
@@ -380,6 +380,20 @@ pastix_trace_record_callback( void *arg )
 /* ------------------------------------------------------------------------- */
 
 void
+pastix_starpu_trace_pause( void )
+{
+    G.trace_recording = 0;
+}
+
+void
+pastix_starpu_trace_resume( void )
+{
+    if ( G.trace_active ) {
+        G.trace_recording = 1;
+    }
+}
+
+void
 pastix_starpu_tracing_init( void )
 {
     if ( G.initialized ) return;
@@ -399,6 +413,7 @@ pastix_starpu_tracing_init( void )
             fprintf( G.trace_fp,
                      "submit_seq\ttask_uid\tcodelet\tarch\tdevice_id\tk0\tk1\tk2\tworker_id\n" );
             G.trace_active = 1;
+            G.trace_recording = 1;
             fprintf( stderr,
                      "pastix_starpu_trace: recording to %s\n", trace_path );
         }
@@ -435,9 +450,10 @@ pastix_starpu_tracing_finalize( void )
         G.replay_n   = 0;
     }
 
-    G.initialized   = 0;
-    G.trace_active  = 0;
-    G.replay_active = 0;
+    G.initialized     = 0;
+    G.trace_active    = 0;
+    G.trace_recording = 0;
+    G.replay_active   = 0;
 }
 
 int

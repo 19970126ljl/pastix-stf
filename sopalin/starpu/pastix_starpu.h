@@ -132,6 +132,7 @@ void starpu_sparse_matrix_init( SolverMatrix      *solvmtx,
                                 pastix_coeftype_t  flttype );
 void starpu_sparse_matrix_destroy( starpu_sparse_matrix_desc_t *desc );
 void starpu_sparse_matrix_getoncpu( starpu_sparse_matrix_desc_t *desc );
+int  pastix_starpu_prepare_verify( pastix_data_t *pastix );
 
 void starpu_rhs_init( SolverMatrix *solvmtx,
                       pastix_rhs_t  rhsb,

@@ -29,6 +29,9 @@
 #include "blend/solver.h"
 #include "sopalin/sopalin_data.h"
 #include "pastix_papi.h"
+#if defined(PASTIX_WITH_STARPU)
+#include "starpu/pastix_starpu.h"
+#endif
 
 #include "bcsc/bcsc_z.h"
 #include "bcsc/bcsc_c.h"
@@ -165,6 +168,24 @@ pastix_rhs_dump( pastix_data_t *pastix_data,
  * @retval PASTIX_ERR_BADPARAMETER if one parameter is incorrect.
  *
  *******************************************************************************/
+int
+pastix_task_prepare_verify( pastix_data_t *pastix_data )
+{
+#if defined(PASTIX_WITH_STARPU)
+    if ( pastix_data == NULL ) {
+        pastix_print_error( "pastix_task_prepare_verify: wrong pastix_data parameter" );
+        return PASTIX_ERR_BADPARAMETER;
+    }
+    return pastix_starpu_prepare_verify( pastix_data );
+#else
+    if ( pastix_data == NULL ) {
+        pastix_print_error( "pastix_task_prepare_verify: wrong pastix_data parameter" );
+        return PASTIX_ERR_BADPARAMETER;
+    }
+    return PASTIX_SUCCESS;
+#endif
+}
+
 int
 pastix_subtask_applyorder( pastix_data_t *pastix_data,
                            pastix_dir_t   dir,

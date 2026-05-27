@@ -45,6 +45,8 @@ extern "C" {
 
 void pastix_starpu_tracing_init( void );
 void pastix_starpu_tracing_finalize( void );
+void pastix_starpu_trace_pause( void );
+void pastix_starpu_trace_resume( void );
 
 /**
  * @brief Allocates a per-task record argument when tracing is active,

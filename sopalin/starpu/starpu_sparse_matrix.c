@@ -546,6 +546,40 @@ pastix_starpu_cblk_destroy( int            is_owner,
  *          The descriptor to free.
  *
  ******************************************************************************/
+int
+pastix_starpu_prepare_verify( pastix_data_t *pastix )
+{
+    starpu_sparse_matrix_desc_t *spmtx;
+
+    if ( pastix == NULL ) {
+        return PASTIX_ERR_BADPARAMETER;
+    }
+    if ( !(pastix->steps & STEP_NUMFACT) ) {
+        return PASTIX_ERR_BADPARAMETER;
+    }
+    if ( pastix->starpu == NULL || pastix->solvmatr == NULL ) {
+        return PASTIX_SUCCESS;
+    }
+
+    spmtx = pastix->solvmatr->starpu_desc;
+    if ( spmtx == NULL ) {
+        return PASTIX_SUCCESS;
+    }
+
+    starpu_resume();
+    starpu_sparse_matrix_getoncpu( spmtx );
+    starpu_task_wait_for_all();
+#if defined(PASTIX_WITH_MPI)
+    starpu_mpi_wait_for_all( pastix->pastix_comm );
+    starpu_mpi_barrier( pastix->inter_node_comm );
+#endif
+    starpu_sparse_matrix_destroy( spmtx );
+    starpu_pause();
+    free( spmtx );
+    pastix->solvmatr->starpu_desc = NULL;
+    return PASTIX_SUCCESS;
+}
+
 void
 starpu_sparse_matrix_destroy( starpu_sparse_matrix_desc_t *spmtx )
 {

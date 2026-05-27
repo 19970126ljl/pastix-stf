@@ -153,6 +153,7 @@ int pastix_subtask_refine( pastix_data_t *pastix_data,
 int pastix_subtask_solve_adv( pastix_data_t *pastix_data,
                               pastix_trans_t transA,
                               pastix_rhs_t   b );
+int pastix_task_prepare_verify( pastix_data_t *pastix_data );
 
 /*
  * Separate set of unknowns to avoid numerical errors
