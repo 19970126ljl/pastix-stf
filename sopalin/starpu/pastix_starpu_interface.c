@@ -499,7 +499,11 @@ psi_describe( void *data_interface, char *buf, size_t size )
 
     pastix_starpu_logger;
 
-    return snprintf( buf, size, "Cblk%ld", (long)( cblk->gcblknum ) );
+    if ( interf->offset == -1 ) {
+        return snprintf( buf, size, "Cblk%ld", (long)( cblk->gcblknum ) );
+    }
+
+    return snprintf( buf, size, "Cblk%ldBlok%ld", (long)( cblk->gcblknum ), (long)( interf->offset ) );
 }
 
 static inline int
