@@ -546,6 +546,25 @@ pastix_starpu_cblk_destroy( int            is_owner,
  *          The descriptor to free.
  *
  ******************************************************************************/
+static void
+pastix_starpu_mark_sparse_wont_use( starpu_sparse_matrix_desc_t *spmtx )
+{
+    SolverCblk        *cblk;
+    pastix_int_t       i;
+    pastix_coefside_t  side;
+    pastix_int_t       rank = spmtx->solvmtx->clustnum;
+
+    side = ( spmtx->mtxtype == PastixGeneral ) ? PastixLUCoef : PastixLCoef;
+
+    cblk = spmtx->solvmtx->cblktab;
+    for ( i = 0; i < spmtx->solvmtx->cblknbr; i++, cblk++ ) {
+        if ( cblk->ownerid != rank ) {
+            continue;
+        }
+        starpu_sparse_cblk_wont_use( side, cblk );
+    }
+}
+
 int
 pastix_starpu_prepare_verify( pastix_data_t *pastix )
 {
@@ -567,6 +586,12 @@ pastix_starpu_prepare_verify( pastix_data_t *pastix )
     }
 
     starpu_resume();
+    pastix_starpu_mark_sparse_wont_use( spmtx );
+    starpu_task_wait_for_all();
+#if defined(PASTIX_WITH_MPI)
+    starpu_mpi_wait_for_all( pastix->pastix_comm );
+    starpu_mpi_barrier( pastix->inter_node_comm );
+#endif
     starpu_sparse_matrix_getoncpu( spmtx );
     starpu_task_wait_for_all();
 #if defined(PASTIX_WITH_MPI)
