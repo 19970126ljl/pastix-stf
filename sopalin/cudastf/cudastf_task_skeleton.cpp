@@ -181,7 +181,38 @@ struct cblk_child_state {
 
 struct pastix_cudastf_runtime {
     context ctx;
+
+    /*
+     * Select the CUDASTF backend at construction. stream_ctx is the default and
+     * reproduces the historical behaviour exactly; graph_ctx is opt-in via the
+     * PASTIX_CUDASTF_CTX=graph env var (see pastix_cudastf_init). graph_ctx wraps
+     * each ctx.task body in CUDA stream capture, so task lambdas must remain
+     * capture-safe (no synchronous cudaMalloc inside the body).
+     */
+    explicit pastix_cudastf_runtime( bool use_graph )
+        : ctx( use_graph ? context( graph_ctx{} ) : context() )
+    {
+    }
 };
+
+/*
+ * Read the PASTIX_CUDASTF_CTX env var once per runtime bring-up. Default (unset
+ * or unrecognized) is stream_ctx and reproduces the historical behaviour; "graph"
+ * selects graph_ctx, whose ctx.task bodies run under CUDA stream capture and so
+ * must stay capture-safe (no synchronous cudaMalloc inside the body).
+ */
+static bool pastix_cudastf_use_graph_ctx()
+{
+    const char *ctx_env = std::getenv( "PASTIX_CUDASTF_CTX" );
+    const bool use_graph = ( ctx_env != nullptr ) && ( std::string( ctx_env ) == "graph" );
+    if ( ctx_env != nullptr ) {
+        fprintf( stderr,
+                 "pastix_cudastf: using %s context (PASTIX_CUDASTF_CTX=%s)\n",
+                 use_graph ? "graph_ctx" : "stream_ctx",
+                 ctx_env );
+    }
+    return use_graph;
+}
 
 struct replay_task_session {
     context      &ctx;
@@ -551,7 +582,7 @@ pastix_cudastf_task_skeleton_begin_device( pastix_data_t *pastix_data,
     }
     if ( pastix_data->cudastf == nullptr ) {
         /* Lazy bring-up; equivalent to pastix_cudastf_init (defined below). */
-        pastix_data->cudastf = new pastix_cudastf_runtime();
+        pastix_data->cudastf = new pastix_cudastf_runtime( pastix_cudastf_use_graph_ctx() );
     }
 
     auto *rt = static_cast<pastix_cudastf_runtime *>( pastix_data->cudastf );
@@ -1247,7 +1278,7 @@ pastix_cudastf_init( pastix_data_t *pastix )
     if ( pastix->cudastf != nullptr ) {
         return;
     }
-    pastix->cudastf = new pastix_cudastf_runtime();
+    pastix->cudastf = new pastix_cudastf_runtime( pastix_cudastf_use_graph_ctx() );
 }
 
 extern "C" void
