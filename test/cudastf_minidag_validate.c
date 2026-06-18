@@ -302,8 +302,7 @@ submit_cudastf_edge( const minidag_case_t *dag, int edge )
                                                  PastixRight,
                                                  PastixLower,
                                                  PastixTrans,
-                                                 PastixNonUnit,
-                                                 1 );
+                                                 PastixNonUnit );
         return 1;
     case 2:
         pastix_cudastf_task_blok_dgemmsp_device( 0,
@@ -314,8 +313,7 @@ submit_cudastf_edge( const minidag_case_t *dag, int edge )
                                                  dag->blokC,
                                                  PastixLCoef,
                                                  PastixLCoef,
-                                                 PastixTrans,
-                                                 1 );
+                                                 PastixTrans );
         return 1;
     case 3:
         pastix_cudastf_task_diag_dpotrfsp( dag->fcblk );

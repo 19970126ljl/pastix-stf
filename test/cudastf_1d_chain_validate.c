@@ -279,8 +279,7 @@ run_1d_chain_validation( pastix_data_t *pastix_data )
                                                  fcblk,
                                                  PastixLCoef,
                                                  PastixLCoef,
-                                                 PastixTrans,
-                                                 1 );
+                                                 PastixTrans );
         pastix_cudastf_task_skeleton_end();
 
         {

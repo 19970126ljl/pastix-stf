@@ -22,7 +22,13 @@
 #include "kernels_trace.h"
 #include "pastix_zcuda.h"
 #include "pastix_cuda.h"
-#include <cublas.h>
+#include <cublas_v2.h>   /* cublasCreate, cublasSetStream, cublasZtrsm_v2 */
+
+/* P5: char -> v2 enums */
+static cublasSideMode_t  p5_side( char c ) { return c == 'L' ? CUBLAS_SIDE_LEFT : CUBLAS_SIDE_RIGHT; }
+static cublasFillMode_t  p5_uplo( char c ) { return c == 'U' ? CUBLAS_FILL_MODE_UPPER : CUBLAS_FILL_MODE_LOWER; }
+static cublasOperation_t p5_op  ( char c ) { return c == 'T' ? CUBLAS_OP_T : (c == 'C' ? CUBLAS_OP_C : CUBLAS_OP_N); }
+static cublasDiagType_t  p5_diag( char c ) { return c == 'U' ? CUBLAS_DIAG_UNIT : CUBLAS_DIAG_NON_UNIT; }
 
 static char transstr[3] = { 'N', 'T', 'C' };
 static char sidestr[2] = { 'L', 'R' };
@@ -84,7 +90,8 @@ cuda_ztrsmsp_2dsub( pastix_side_t          side,
                     pastix_int_t           blok_m,
                     const cuDoubleComplex *A,
                     cuDoubleComplex       *C,
-                    cudaStream_t           stream )
+                    cudaStream_t           stream,
+                    cublasHandle_t         handle )  /* P5: non-NULL -> v2 API */
 {
 #if defined(PRECISION_z) || defined(PRECISION_c)
     cuDoubleComplex zone  = make_cuDoubleComplex( 1.0, 0.0);
@@ -110,20 +117,28 @@ cuda_ztrsmsp_2dsub( pastix_side_t          side,
     cblk_m = blok->fcblknm;
     full_m = 0;
 
-    cublasSetKernelStream( stream );
+    /* P5: explicit v2 handle (same as single-GPU working path). The remaining
+     * hypothesis for the 2GPU device-1 crash is that the generic 160x160 TRSM
+     * warmup did not match the FIRST real TRSM shape. We will warm the EXACT
+     * shape in the task submitter before capture. */
+    if ( handle == NULL ) {
+        cublasCreate( &handle );
+    }
+    cublasSetStream( handle, stream );
     for (; (blok < lblok) && (blok->fcblknm == cblk_m); blok++) {
 
         Cptr = C + blok->coefind - offset;
         M    = blok_rownbr(blok);
         ldc  = M;
 
-        cublasZtrsm( sidestr[side - PastixLeft],
-                     uplostr[uplo - PastixUpper],
-                     transstr[trans - PastixNoTrans],
-                     diagstr[diag - PastixNonUnit],
-                     M, N, zone,
-                     A, lda,
-                     Cptr, ldc );
+        cublasZtrsm_v2( handle,
+                        p5_side( sidestr[side - PastixLeft] ),
+                        p5_uplo( uplostr[uplo - PastixUpper] ),
+                        p5_op(   transstr[trans - PastixNoTrans] ),
+                        p5_diag( diagstr[diag - PastixNonUnit] ),
+                        M, N, &zone,
+                        A, lda,
+                        Cptr, ldc );
 
         flops += FLOPS_ZTRSM( side, M, N );
         full_m += M;
@@ -195,7 +210,8 @@ gpublok_ztrsmsp( pastix_side_t      side,
                  const void        *A,
                  void              *C,
                  const pastix_lr_t *lowrank,
-                 cudaStream_t       stream )
+                 cudaStream_t       stream,
+                 cublasHandle_t     handle )  /* P5: non-NULL -> v2 API */
 {
     if ( cblk->cblktype & CBLK_COMPRESSED ) {
         /* return cuda_ztrsmsp_lrsub( side, uplo, trans, diag, */
@@ -205,7 +221,7 @@ gpublok_ztrsmsp( pastix_side_t      side,
     }
     else {
         return cuda_ztrsmsp_2dsub( side, uplo, trans, diag,
-                                   cblk, blok_m, A, C, stream );
+                                   cblk, blok_m, A, C, stream, handle );
     }
 
     (void)lowrank;

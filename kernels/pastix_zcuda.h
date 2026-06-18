@@ -22,6 +22,10 @@
 #include <cuda.h>
 #include <cuda_runtime_api.h>
 #include <cuComplex.h>
+/* P5: forward-declare cublasHandle_t instead of including <cublas_v2.h> (which
+ * #errors when combined with <cublas.h> used by the .cu batched/fermi files). */
+struct cublasContext;
+typedef struct cublasContext *cublasHandle_t;
 
 /**
  * @addtogroup kernel_blas_lapack
@@ -32,19 +36,22 @@
 pastix_fixdbl_t gpucblk_zgemmsp( pastix_coefside_t sideA, pastix_trans_t trans,
                                  const SolverCblk *cblk, const SolverBlok *blok, SolverCblk *fcblk,
                                  const cuDoubleComplex *A, const cuDoubleComplex *B, cuDoubleComplex *C,
-                                 const pastix_lr_t *lowrank, cudaStream_t stream );
+                                 const pastix_lr_t *lowrank, cudaStream_t stream,
+                                 cublasHandle_t handle ); /* P5: non-NULL -> cublasLt */
 
 pastix_fixdbl_t gpublok_zgemmsp( pastix_trans_t trans,
                                  const SolverCblk *cblk, SolverCblk *fcblk,
                                  pastix_int_t blok_mk, pastix_int_t blok_nk, pastix_int_t blok_mn,
                                  const void *A, const void *B, void *C,
-                                 const pastix_lr_t *lowrank, cudaStream_t stream );
+                                 const pastix_lr_t *lowrank, cudaStream_t stream,
+                                 cublasHandle_t handle ); /* P5: non-NULL -> v2 API */
 
 pastix_fixdbl_t gpublok_ztrsmsp( pastix_side_t side, pastix_uplo_t uplo,
                                  pastix_trans_t trans, pastix_diag_t diag,
                                  const SolverCblk *cblk, pastix_int_t blok_m,
                                  const void *A, void *C,
-                                 const pastix_lr_t *lowrank, cudaStream_t stream );
+                                 const pastix_lr_t *lowrank, cudaStream_t stream,
+                                 cublasHandle_t handle ); /* P5: non-NULL -> v2 API */
 
 pastix_fixdbl_t gpu_zgemmsp_fermi( const SolverMatrix *solvmatr,
                                    pastix_uplo_t uplo, pastix_trans_t trans,

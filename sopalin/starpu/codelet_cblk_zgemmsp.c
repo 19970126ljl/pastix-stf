@@ -242,7 +242,8 @@ fct_cblk_zgemmsp_gpu( void *descr[], void *cl_arg )
                                                 args->cblk, args->blok, args->fcblk,
                                                 A, B, C,
                                                 &( args->sopalin_data->solvmtx->lowrank ),
-                                                starpu_cuda_get_local_stream() );
+                                                starpu_cuda_get_local_stream(),
+                                                NULL );  /* P5: NULL -> batched path */
 }
 #endif /* defined(PASTIX_WITH_CUDA) */
 #endif /* !defined(PASTIX_STARPU_SIMULATION) */

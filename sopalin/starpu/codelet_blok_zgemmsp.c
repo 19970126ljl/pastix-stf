@@ -240,7 +240,8 @@ fct_blok_zgemmsp_gpu( void *descr[], void *cl_arg )
                                                 args->blok_mk, args->blok_nk, args->blok_mn,
                                                 A, B, C,
                                                 &(args->sopalin_data->solvmtx->lowrank),
-                                                starpu_cuda_get_local_stream() );
+                                                starpu_cuda_get_local_stream(),
+                                                NULL );  /* P5: NULL -> legacy default-handle path */
 }
 #endif /* defined(PASTIX_WITH_CUDA) */
 #endif /* !defined(PASTIX_STARPU_SIMULATION) */

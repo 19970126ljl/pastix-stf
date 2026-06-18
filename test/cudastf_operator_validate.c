@@ -191,8 +191,7 @@ run_cblk_trsm_check( pastix_data_t *pastix_data, SolverCblk *cblk )
                                              PastixRight,
                                              PastixLower,
                                              PastixTrans,
-                                             PastixNonUnit,
-                                             1 );
+                                             PastixNonUnit );
     pastix_cudastf_task_skeleton_end();
 
     ok = compare_coefficients( "blok_dtrsmsp", expected, L, n );
@@ -274,8 +273,7 @@ run_cblk_gemm_check( pastix_data_t *pastix_data, SolverCblk *cblk )
                                              fcblk,
                                              PastixLCoef,
                                              PastixLCoef,
-                                             PastixTrans,
-                                             1 );
+                                             PastixTrans );
     pastix_cudastf_task_skeleton_end();
 
     ok = compare_coefficients( "cblk_dgemmsp_alias", expected, C, fcblk_n );
@@ -451,8 +449,7 @@ run_blok_gemm_check( pastix_data_t *pastix_data )
                                              PastixRight,
                                              PastixLower,
                                              PastixTrans,
-                                             PastixNonUnit,
-                                             1 );
+                                             PastixNonUnit );
     pastix_cudastf_task_blok_dgemmsp_device( 0,
                                              cblk,
                                              fcblk,
@@ -461,8 +458,7 @@ run_blok_gemm_check( pastix_data_t *pastix_data )
                                              blokC,
                                              PastixLCoef,
                                              PastixLCoef,
-                                             PastixTrans,
-                                             1 );
+                                             PastixTrans );
     pastix_cudastf_task_skeleton_end();
 
     ok = compare_coefficients( "blok_dgemmsp_alias", expected, C, fcblk_n );

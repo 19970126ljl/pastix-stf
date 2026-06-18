@@ -22,9 +22,99 @@
 #include "kernels_trace.h"
 #include "pastix_zcuda.h"
 #include "pastix_cuda.h"
-#include <cublas.h>
+#include <cublas_v2.h>
+#include <cublasLt.h>    /* P5: cublasLt for capture-safe gemm (pre-resolved heuristic) */
 
 static char transstr[3] = { 'N', 'T', 'C' };
+
+/* P5: per-device cuBLASLt handles + workspaces (cublasLt handles are device-bound). */
+#define MAX_LT_DEVICES 8
+static cublasLtHandle_t s_ltHandles[MAX_LT_DEVICES] = {0};
+static void            *s_ltWorks[MAX_LT_DEVICES]   = {0};
+static size_t           s_ltWorkSz  = 32 * 1024 * 1024; /* 32 MB per device */
+
+#if defined(PRECISION_d)
+void pastix_cudastf_init_cublaslt( void )
+{
+    int ndev;
+    cudaGetDeviceCount( &ndev );
+    for ( int d = 0; d < ndev && d < MAX_LT_DEVICES; d++ ) {
+        if ( s_ltHandles[d] == NULL ) {
+            cudaSetDevice( d );
+            cublasLtCreate( &s_ltHandles[d] );
+            cudaMalloc( &s_ltWorks[d], s_ltWorkSz );
+        }
+    }
+    cudaSetDevice(0);
+}
+#endif
+
+static cublasLtHandle_t get_lt_handle( void )
+{
+    int dev;
+    cudaGetDevice( &dev );
+    if ( dev >= MAX_LT_DEVICES ) dev = 0;
+    if ( s_ltHandles[dev] == NULL ) {
+        cublasLtCreate( &s_ltHandles[dev] );
+        cudaMalloc( &s_ltWorks[dev], s_ltWorkSz );
+    }
+    return s_ltHandles[dev];
+}
+
+/* P5: cublasLt gemm — resolves heuristic host-side, executes with pre-selected
+ * algo + pre-allocated workspace. No cudaMallocAsync during capture. Descriptors
+ * are host objects (malloc, not device alloc). Safe under stream capture. */
+static inline void
+cublaslt_zgemm( cublasOperation_t transa, cublasOperation_t transb,
+                int M, int N, int K,
+                const void *alpha, const void *A, int lda,
+                const void *B, int ldb,
+                const void *beta,  void *C, int ldc,
+                cudaStream_t stream )
+{
+#if defined(PRECISION_z) || defined(PRECISION_c)
+    cudaDataType dt = CUDA_C_64F;
+#else
+    cudaDataType dt = CUDA_R_64F;
+#endif
+    cublasComputeType_t ct = CUBLAS_COMPUTE_64F;
+    cublasLtOrder_t     order = CUBLASLT_ORDER_COL;
+    cublasLtMatmulDesc_t         desc  = NULL;
+    cublasLtMatrixLayout_t       Adesc = NULL, Bdesc = NULL, Cdesc = NULL;
+    cublasLtMatmulPreference_t   pref  = NULL;
+    cublasLtMatmulHeuristicResult_t hr;
+    int nr = 0;
+
+    cublasLtMatmulDescCreate( &desc, ct, dt );
+    cublasLtMatmulDescSetAttribute( desc, CUBLASLT_MATMUL_DESC_TRANSA, &transa, sizeof(transa) );
+    cublasLtMatmulDescSetAttribute( desc, CUBLASLT_MATMUL_DESC_TRANSB, &transb, sizeof(transb) );
+
+    cublasLtMatrixLayoutCreate( &Adesc, dt, (transa == CUBLAS_OP_N) ? M : K, (transa == CUBLAS_OP_N) ? K : M, lda );
+    cublasLtMatrixLayoutSetAttribute( Adesc, CUBLASLT_MATRIX_LAYOUT_ORDER, &order, sizeof(order) );
+    cublasLtMatrixLayoutCreate( &Bdesc, dt, (transb == CUBLAS_OP_N) ? K : N, (transb == CUBLAS_OP_N) ? N : K, ldb );
+    cublasLtMatrixLayoutSetAttribute( Bdesc, CUBLASLT_MATRIX_LAYOUT_ORDER, &order, sizeof(order) );
+    cublasLtMatrixLayoutCreate( &Cdesc, dt, M, N, ldc );
+    cublasLtMatrixLayoutSetAttribute( Cdesc, CUBLASLT_MATRIX_LAYOUT_ORDER, &order, sizeof(order) );
+
+    int dev; cudaGetDevice(&dev);
+    cublasLtHandle_t ltH = get_lt_handle();
+    void *ws = s_ltWorks[dev < MAX_LT_DEVICES ? dev : 0];
+
+    cublasLtMatmulPreferenceCreate( &pref );
+    cublasLtMatmulPreferenceSetAttribute( pref, CUBLASLT_MATMUL_PREF_MAX_WORKSPACE_BYTES, &s_ltWorkSz, sizeof(s_ltWorkSz) );
+
+    cublasLtMatmulAlgoGetHeuristic( ltH, desc, Adesc, Bdesc, Cdesc, Cdesc, pref, 1, &hr, &nr );
+    if ( nr > 0 ) {
+        cublasLtMatmul( ltH, desc, alpha, A, Adesc, B, Bdesc, beta, C, Cdesc,
+                        C, Cdesc, &hr.algo, ws, s_ltWorkSz, stream );
+    }
+
+    cublasLtMatmulPreferenceDestroy( pref );
+    cublasLtMatrixLayoutDestroy( Cdesc );
+    cublasLtMatrixLayoutDestroy( Bdesc );
+    cublasLtMatrixLayoutDestroy( Adesc );
+    cublasLtMatmulDescDestroy( desc );
+}
 
 pastix_fixdbl_t
 gpu_zgemmsp_fermi( const SolverMatrix    *solvmatr,
@@ -145,7 +235,8 @@ gpucblk_zgemmsp(       pastix_coefside_t  sideA,
                  const cuDoubleComplex   *B,
                        cuDoubleComplex   *C,
                  const pastix_lr_t       *lowrank,
-                       cudaStream_t       stream )
+                       cudaStream_t       stream,
+                       cublasHandle_t     handle )  /* P5: non-NULL -> cublasLt loop */
 {
 #if defined(PRECISION_z) || defined(PRECISION_c)
     cuDoubleComplex mzone = make_cuDoubleComplex(-1.0, 0.0);
@@ -191,6 +282,13 @@ gpucblk_zgemmsp(       pastix_coefside_t  sideA,
     lblok = cblk[1].fblokptr;
     count = (lblok - blok) - shift;
 
+    /* P5: when handle != NULL (cudastf), use cublasLt per-pair loop instead of
+     * batched. cublasLt resolves heuristic host-side → no cudaMallocAsync during
+     * stream capture. When handle == NULL (starpu), keep the original batched path. */
+    char tb = transstr[trans - PastixNoTrans];
+    cublasOperation_t opb = (tb == 'T') ? CUBLAS_OP_T
+                          : (tb == 'C') ? CUBLAS_OP_C : CUBLAS_OP_N;
+
     for (iterblok=blok+shift, i=0; iterblok<lblok; iterblok++, i++) {
         /* Find facing blok */
         while (!is_block_inside_fblock( iterblok, fblok ))
@@ -200,33 +298,49 @@ gpucblk_zgemmsp(       pastix_coefside_t  sideA,
         }
 
         stridef = (fcblk->cblktype  & CBLK_LAYOUT_2D) ? blok_rownbr( fblok ) : stridef;
-        params.p[i].M    = blok_rownbr( iterblok );
-        params.p[i].Aptr = A + iterblok->coefind;
-        params.p[i].lda  = (cblk->cblktype  & CBLK_LAYOUT_2D) ? params.p[i].M : stride;
-        params.p[i].Cptr = C +
-            fblok->coefind + iterblok->frownum - fblok->frownum +
-            (blok->frownum - fcblk->fcolnum) * stridef;
-        params.p[i].ldc  = stridef;
 
-        max_m = pastix_imax( max_m, params.p[i].M);
+        if ( handle != NULL ) {
+            pastix_int_t M = blok_rownbr( iterblok );
+            const cuDoubleComplex *Aptr = A + iterblok->coefind;
+            int lda = (cblk->cblktype & CBLK_LAYOUT_2D) ? (int)M : (int)stride;
+            cuDoubleComplex *Cptr = C +
+                fblok->coefind + iterblok->frownum - fblok->frownum +
+                (blok->frownum - fcblk->fcolnum) * stridef;
+            cublaslt_zgemm( CUBLAS_OP_N, opb,
+                            (int)M, (int)N, (int)K,
+                            &mzone, Aptr, lda, B, (int)ldb,
+                            &zone, Cptr, (int)stridef,
+                            stream );
+        }
+        else {
+            params.p[i].M    = blok_rownbr( iterblok );
+            params.p[i].Aptr = A + iterblok->coefind;
+            params.p[i].lda  = (cblk->cblktype  & CBLK_LAYOUT_2D) ? params.p[i].M : stride;
+            params.p[i].Cptr = C +
+                fblok->coefind + iterblok->frownum - fblok->frownum +
+                (blok->frownum - fcblk->fcolnum) * stridef;
+            params.p[i].ldc  = stridef;
 
-        if (i+1 == MAX_BATCH_COUNT) {
-            pastix_zgemm_vbatched_nt(
-                trans, N, K,
-                /* alpha  */  mzone,
-                /* B      */  B, ldb,
-                /* beta   */  zone,
-                max_m, MAX_BATCH_COUNT,
-                stream, params );
+            max_m = pastix_imax( max_m, params.p[i].M);
 
-            /* Restart the loop */
-            i = -1;
-            count -= MAX_BATCH_COUNT;
-            max_m = 0;
+            if (i+1 == MAX_BATCH_COUNT) {
+                pastix_zgemm_vbatched_nt(
+                    trans, N, K,
+                    /* alpha  */  mzone,
+                    /* B      */  B, ldb,
+                    /* beta   */  zone,
+                    max_m, MAX_BATCH_COUNT,
+                    stream, params );
+
+                /* Restart the loop */
+                i = -1;
+                count -= MAX_BATCH_COUNT;
+                max_m = 0;
+            }
         }
     }
 
-    if (count > 0) {
+    if ( handle == NULL && count > 0 ) {
         pastix_zgemm_vbatched_nt(
             trans, N, K,
             /* alpha  */  mzone,
@@ -326,7 +440,8 @@ cuda_zgemmsp_block_frfr( pastix_trans_t         trans,
                          const cuDoubleComplex *A,
                          const cuDoubleComplex *B,
                          cuDoubleComplex       *C,
-                         cudaStream_t           stream )
+                         cudaStream_t           stream,
+                         cublasHandle_t         handle )  /* P5: non-NULL -> v2 API; NULL -> legacy default handle */
 {
 #if defined(PRECISION_z) || defined(PRECISION_c)
     cuDoubleComplex mzone = make_cuDoubleComplex(-1.0, 0.0);
@@ -380,7 +495,15 @@ cuda_zgemmsp_block_frfr( pastix_trans_t         trans,
     K = cblk_colnbr( cblk );
     full_m = 0;
 
-    cublasSetKernelStream( stream );
+    /* P5: always v2 API. If no explicit handle (starpu path), create one. */
+    if ( handle == NULL ) {
+        cublasCreate( &handle );
+    }
+    cublasSetStream( handle, stream );
+    {
+        char tb = transstr[trans - PastixNoTrans];
+        cublasOperation_t opb = (tb == 'T') ? CUBLAS_OP_T
+                              : (tb == 'C') ? CUBLAS_OP_C : CUBLAS_OP_N;
     bC = blokC;
     for (bA = blokA; (bA < lblokK) && (bA->fcblknm == cblk_m); bA++) {
         M = blok_rownbr(bA);
@@ -404,15 +527,15 @@ cuda_zgemmsp_block_frfr( pastix_trans_t         trans,
             Bptr    = B + bB->coefind - offsetB;
             ldb     = N;
 
-            cublasZgemm( 'N', transstr[trans - PastixNoTrans],
-                         M, N, K,
-                         mzone, Aptr, lda,
-                                Bptr, ldb,
-                          zone, Cptr + (bA->frownum - bC->frownum)
-                                     + (bB->frownum - fcblk->fcolnum) * ldc, ldc );
+            cublasDgemm_v2( handle, CUBLAS_OP_N, opb,
+                            (int)M, (int)N, (int)K,
+                            &mzone, Aptr, (int)lda, Bptr, (int)ldb,
+                            &zone, Cptr + (bA->frownum - bC->frownum)
+                                        + (bB->frownum - fcblk->fcolnum) * ldc, (int)ldc );
 
             flops += FLOPS_ZGEMM( M, N, K );
         }
+    }
     }
 
 #if defined(PASTIX_GENERATE_MODEL)
@@ -493,7 +616,8 @@ gpublok_zgemmsp(       pastix_trans_t      transB,
                  const void               *B,
                        void               *C,
                  const pastix_lr_t        *lowrank,
-                       cudaStream_t        stream )
+                       cudaStream_t        stream,
+                       cublasHandle_t       handle )  /* P5: non-NULL -> v2 API */
 {
     (void)lowrank;
     if ( fcblk->cblktype & CBLK_COMPRESSED ) {
@@ -524,7 +648,8 @@ gpublok_zgemmsp(       pastix_trans_t      transB,
                                             cblk, fcblk,
                                             blok_mk, blok_nk, blok_mn,
                                             A, B, C,
-                                            stream );
+                                            stream,
+                                            handle );
         }
     }
 }
